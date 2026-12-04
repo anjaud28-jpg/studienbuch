@@ -103,7 +103,7 @@ function findLes(id){for(const {s,m} of allMods()){const l=m.lessons.find(l=>l.i
 function modStats(m){let t=0,d=0;m.lessons.forEach(l=>l.todos.forEach(x=>{t++;if(x.done)d++}));return{t,d,c:(CARDS[m.id]||[]).length}}
 function newLesson(n){return{id:uid(),title:'Lesson '+n,date:'',links:[],todos:[],files:[]}}
 function newModule(title,i){return{id:uid(),title,color:COLORS[i%COLORS.length],lessons:[1,2,3,4,5,6].map(newLesson)}}
-function newStructure(){const s={current:'s3',mailUrl:'https://outlook.office.com/mail/',events:[],semesters:[1,2,3,4,5,6].map(n=>({id:'s'+n,nr:n,modules:[]}))};
+function newStructure(){const s={current:'s3',mailUrl:'https://www.mci4me.at/',events:[],semesters:[1,2,3,4,5,6].map(n=>({id:'s'+n,nr:n,modules:[]}))};
   s.semesters[2].modules=[newModule('Projekt- und Prozessmanagement',0),newModule('Entwicklung mobiler Systeme',1)];return s}
 
 /* all dated things: own events + lesson dates + to-do deadlines */
@@ -132,7 +132,7 @@ function renderSide(){
     ${open?`<div class="mods">${s.modules.map(m=>`<button class="modLink ${m.id===curM?'on':''}" data-mod="${m.id}"><span class="tab" style="background:${esc(m.color)}"></span>${esc(m.title)}</button>
       ${m.id===curM?m.lessons.map((l,i)=>`<button class="lesLink ${route.id===l.id?'on':''}" data-les="${l.id}">${i+1}. ${esc(l.title)}</button>`).join(''):''}`).join('')}
       <button class="addMod" data-addmod="${s.id}">+ Modul</button></div>`:''}</div>`}).join('')+
-  `<div class="sideFoot"><button id="learnAll">Alles lernen (Karteikasten)</button><a href="${esc(safeUrl(S.mailUrl)||'https://outlook.office.com/mail/')}" target="_blank" rel="noopener" style="background:#ffffff18;color:#fff;border-radius:8px;padding:9px 10px;text-decoration:none">✉ MCI-Postfach öffnen</a>
+  `<div class="sideFoot"><button id="learnAll">Alles lernen (Karteikasten)</button><a href="${esc(safeUrl(S.mailUrl)||'https://www.mci4me.at/')}" target="_blank" rel="noopener" style="background:#ffffff18;color:#fff;border-radius:8px;padding:9px 10px;text-decoration:none">✉ MCI4me öffnen</a>
   ${installEvt?'<button id="instBtn">Als App installieren</button>':''}<button data-go="set">Einstellungen &amp; Sync</button><span style="padding:2px 2px 0">${Sync.user?'Sync an: '+esc(Sync.user.email):Sync.sb?'Sync: nicht angemeldet':'Daten nur auf diesem Gerät'}</span></div>`;
   if($('instBtn'))$('instBtn').onclick=async()=>{installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;renderSide()};
 }
@@ -216,11 +216,11 @@ function viewSet(v){
    ${syncPanel()}
    <div class="panel"><h2>Backup</h2><p class="muted">Sichere dein Studienbuch ab und zu als Datei, z. B. in OneDrive oder iCloud. Damit kannst du alles wiederherstellen, auch ohne Sync.</p>
     <div class="row"><button class="btn" id="expBtn">Backup herunterladen</button><button class="btn ghost" id="impBtn2">Backup einspielen</button></div><p class="muted" id="bkMsg" style="font-size:13px"></p></div>
-   <div class="panel"><h2>MCI-Postfach</h2><p class="muted">Adresse, die „MCI-Postfach öffnen“ aufruft.</p><input type="text" inputmode="url" id="mailIn" value="${esc(S.mailUrl||'')}"></div>
+   <div class="panel"><h2>MCI4me</h2><p class="muted">Adresse, die der Knopf „MCI4me öffnen“ aufruft. Falls du dein Postfach direkt öffnen willst, trag hier die Adresse der Mail-Seite ein.</p><input type="text" inputmode="url" id="mailIn" value="${esc(S.mailUrl||'')}"></div>
    <div class="panel"><h2>Als App installieren</h2><p style="margin:0 0 8px"><b>Laptop (Edge oder Chrome):</b> rechts in der Adressleiste auf das Symbol „App installieren“ klicken. Danach startet das Studienbuch wie ein Programm aus dem Startmenü.</p><p style="margin:0 0 8px"><b>iPhone/iPad:</b> in Safari auf Teilen ⇧ und „Zum Home-Bildschirm“.</p><p style="margin:0"><b>Android:</b> Chrome-Menü ⋮ und „App installieren“.</p></div>
    <div class="panel"><h2>Speicher</h2><p class="muted" id="storeInfo">Wird berechnet …</p></div>
   </div>`;
-  $('mailIn').onchange=e=>{S.mailUrl=safeUrl(e.target.value)||'https://outlook.office.com/mail/';saveS(0)};
+  $('mailIn').onchange=e=>{S.mailUrl=safeUrl(e.target.value)||'https://www.mci4me.at/';saveS(0)};
   bindSync();
   $('expBtn').onclick=exportBackup;$('impBtn2').onclick=()=>$('backupPick').click();
   (async()=>{try{const e=await navigator.storage.estimate();const p=await navigator.storage.persisted?.();$('storeInfo').textContent=`Belegt: ${(e.usage/1048576).toFixed(1)} MB. ${p?'Der Browser löscht die Daten nicht automatisch.':'Tipp: App installieren, dann behält der Browser die Daten sicher.'}`}catch(x){$('storeInfo').textContent='Keine Angabe möglich.'}})();
