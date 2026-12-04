@@ -12,6 +12,10 @@ create table if not exists public.studienbuch (
 
 alter table public.studienbuch enable row level security;
 
+-- Neue Supabase-Projekte geben neuen Tabellen keine Rechte mehr automatisch
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.studienbuch to authenticated;
+
 drop policy if exists "eigene Daten lesen" on public.studienbuch;
 drop policy if exists "eigene Daten anlegen" on public.studienbuch;
 drop policy if exists "eigene Daten ändern" on public.studienbuch;
