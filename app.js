@@ -113,6 +113,7 @@ function newStructure(){return{current:'',mailUrl:'',events:[],programs:[]}}
 /* all dated things: own events + lesson dates + to-do deadlines */
 function calItems(){
   const out=[];(S.events||[]).forEach(e=>{const mm=e.mod&&findMod(e.mod);out.push({id:e.id,date:e.date,time:e.time||'',title:e.title,type:e.type,color:TYPES[e.type]||'#666',mod:mm?mm.m.title:'',ev:e})});
+  allMods().forEach(({m})=>(m.info?.slots||[]).forEach(x=>out.push({date:x.date,time:x.time||'',title:m.title+(x.room?' · '+x.room:''),type:'Vorlesung',color:m.color,mod:m.title+(x.time?' · '+x.time+(x.end?'–'+x.end:''):''),modId:m.id})));
   allMods().forEach(({m})=>m.lessons.forEach((l,i)=>{
     if(l.date)out.push({date:l.date,time:l.time||'',title:'Lesson '+(i+1)+': '+l.title,type:'Vorlesung',color:m.color,mod:m.title,les:l.id});
     l.todos.forEach(t=>{if(t.due&&!t.done)out.push({date:t.due,time:'',title:t.text,type:'Frist',color:TYPES.Frist,mod:m.title+' · Lesson '+(i+1),les:l.id})});
@@ -157,7 +158,7 @@ function render(){
 function isTyping(){const a=document.activeElement;return a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&/text|url|date|time/.test(a.type)))&&$('view').contains(a)}
 function crumbs(parts){$('crumbs').innerHTML=parts.map(p=>p.go?`<button data-go="${p.go}" data-id="${p.id||''}">${esc(p.t)}</button>`:esc(p.t)).join(' / ')}
 function agendaRow(x){return `<div class="ag"><div class="when">${parseD(x.date).getDate()}<small>${MONTHS[parseD(x.date).getMonth()].slice(0,3)}</small></div>
-  <div style="min-width:0">${x.les?`<button class="x" style="padding:0;color:var(--ink);font-weight:600;text-align:left" data-les="${x.les}">${esc(x.title)}</button>`:`<b style="font-weight:600;overflow-wrap:anywhere">${esc(x.title)}</b>`}<br><small class="muted">${esc(fmtShort(x.date))}${x.time?' · '+esc(x.time):''}${x.mod?' · '+esc(x.mod):''}</small></div>
+  <div style="min-width:0">${x.les?`<button class="x" style="padding:0;color:var(--ink);font-weight:600;text-align:left" data-les="${x.les}">${esc(x.title)}</button>`:x.modId?`<button class="x" style="padding:0;color:var(--ink);font-weight:600;text-align:left" data-mod="${x.modId}">${esc(x.title)}</button>`:`<b style="font-weight:600;overflow-wrap:anywhere">${esc(x.title)}</b>`}<br><small class="muted">${esc(fmtShort(x.date))}${x.time?' · '+esc(x.time):''}${x.mod?' · '+esc(x.mod):''}</small></div>
   <span class="row" style="flex-wrap:nowrap;gap:4px"><span class="typ" style="background:${esc(x.color)}">${esc(x.type)}</span>${x.ev?`<button class="x" data-delev="${x.id}" aria-label="Termin löschen">✕</button>`:''}</span></div>`}
 
 function viewHome(v){
@@ -166,7 +167,7 @@ function viewHome(v){
   const open=[];sem.modules.forEach(m=>m.lessons.forEach((l,i)=>l.todos.forEach(t=>{if(!t.done)open.push({m,l,i,t})})));
   open.sort((a,b)=>(a.t.due||'9999').localeCompare(b.t.due||'9999'));
   const cards=sem.modules.flatMap(m=>CARDS[m.id]||[]);const weak=cards.filter(c=>(c.box||1)<=2).length;
-  const lim=ymd(new Date(Date.now()+14*864e5));const soon=calItems().filter(x=>x.date>=today()&&x.date<=lim);
+  const lim=ymd(new Date(Date.now()+14*864e5));const soon=calItems().filter(x=>x.date>=today()&&x.date<=lim&&(!x.modId||x.date===today()));
   v.innerHTML=`<div class="row" style="justify-content:space-between;align-items:flex-end;gap:14px"><div><p class="muted" style="margin:0 0 4px">${esc(prog.name)}</p><h1>${sem.nr}. Semester</h1></div>
   <div class="row"><label class="muted" for="curSel" style="font-size:13px">Aktuelles Semester</label><select id="curSel" style="width:auto">${S.programs.map(p=>`<optgroup label="${esc(p.name)}">${p.semesters.map(s=>`<option value="${s.id}" ${s.id===sem.id?'selected':''}>${s.nr}. Semester</option>`).join('')}</optgroup>`).join('')}</select></div></div>
   <div class="sec"><div class="grid">${sem.modules.map(m=>{const st=modStats(m);const p=st.t?Math.round(st.d/st.t*100):0;
@@ -300,20 +301,44 @@ function viewModule(v){
 }
 
 /* ---------- module info ---------- */
-const INFO=[['lecturer','Lehrende','z. B. Prof. Muster'],['contact','Kontakt / Sprechstunde','E-Mail, Raum, Zeiten'],['ects','ECTS',''],['exam','Prüfungsform','z. B. Klausur 60 min + Projektarbeit'],['grading','Benotung','z. B. 60 % Klausur, 40 % Projekt'],['when','Termine & Raum','z. B. Mo 9:00, Raum 2.14'],['attendance','Anwesenheit','z. B. 80 % Pflicht'],['lms','Kursseite (Link)','https://…']];
+const INFO=[['lecturer','Lehrende','z. B. Prof. Muster'],['ects','ECTS',''],['exam','Prüfungsform','z. B. Klausur 60 min + Projektarbeit'],['lms','Kursseite (Link)','https://…']];
 function infoView(b,m){
-  const i=m.info||{};const lms=safeUrl(i.lms);
+  const i=(m.info||={});
+  if(!i.goalList){i.goalList=String(i.goals||'').split(/\n/).map(t=>t.replace(/^\s*[-•*]\s*/,'').trim()).filter(Boolean).map(t=>({id:uid(),text:t,done:false}))}
+  i.slots||=[];
+  const lms=safeUrl(i.lms);const t0=today();
+  const slots=[...i.slots].sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time));const up=slots.filter(x=>x.date>=t0),past=slots.length-up.length;
   b.innerHTML=`<div class="lesson" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)">
-   <div class="panel" style="border-top:6px solid ${esc(m.color)}"><h2>Ziele des Moduls</h2><p class="muted" style="margin:4px 0 10px;font-size:14px">Was du nach dem Modul können sollst. Ein Ziel pro Zeile.</p>
-    <textarea id="infGoals" rows="8" placeholder="z. B. Projektpläne mit Meilensteinen erstellen">${esc(i.goals||'')}</textarea>
-    <h2 style="margin-top:18px">Notizen zur Organisation</h2><textarea id="infNotes" rows="5" placeholder="Abgaben, Gruppen, Literatur, Besonderheiten …" style="margin-top:8px">${esc(i.notes||'')}</textarea></div>
-   <div class="panel"><h2 style="margin-bottom:10px">Organisatorisches</h2><div style="display:grid;gap:10px">${INFO.map(([k,l,ph])=>`<label>${l}<input type="text" data-info="${k}" value="${esc(i[k]||'')}" placeholder="${esc(ph)}" ${k==='lms'?'inputmode="url" autocapitalize="off"':''}></label>`).join('')}</div>
-    ${lms?`<a class="btn ghost small" style="display:inline-block;margin-top:12px;text-decoration:none" href="${esc(lms)}" target="_blank" rel="noopener">Kursseite öffnen</a>`:''}</div></div>
+   <div class="side2"><div class="panel" style="border-top:6px solid ${esc(m.color)}"><h2>Ziele des Moduls</h2><p class="muted" style="margin:4px 0 8px;font-size:14px">Was du nach dem Modul können sollst. Abhaken, sobald du es kannst.</p>
+    <div>${i.goalList.map(g=>`<div class="todo ${g.done?'done':''}"><input type="checkbox" data-goal="${g.id}" ${g.done?'checked':''} aria-label="erreicht"><span>${esc(g.text)}</span><button class="x" data-delgoal="${g.id}" aria-label="Ziel löschen">✕</button></div>`).join('')||'<p class="muted" style="margin:4px 0">Noch keine Ziele eingetragen.</p>'}</div>
+    <form id="goalForm" class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="text" id="goalIn" placeholder="z. B. Projektpläne mit Meilensteinen erstellen"><button class="btn small">Hinzufügen</button></form></div>
+    <div class="panel"><h2>Termine &amp; Raum</h2><p class="muted" style="margin:4px 0 10px;font-size:14px">Erscheinen automatisch im Uni-Kalender.</p>
+     <div class="agenda">${up.slice(0,4).map(x=>`<div class="ag"><div class="when">${parseD(x.date).getDate()}<small>${MONTHS[parseD(x.date).getMonth()].slice(0,3)}</small></div><div><b style="font-weight:600">${esc(fmtShort(x.date))}${x.time?', '+esc(x.time)+(x.end?'–'+esc(x.end):''):''}</b><br><small class="muted">${esc(x.room||'')}</small></div><button class="x" data-delslot="${x.id}" aria-label="Termin löschen">✕</button></div>`).join('')||'<p class="muted" style="margin:0">Keine kommenden Termine.</p>'}</div>
+     ${up.length>4?`<p class="muted" style="font-size:13px">+ ${up.length-4} weitere im Uni-Kalender</p>`:''}${past?`<p class="muted" style="font-size:13px;margin:6px 0 0">${past} vergangene Termine</p>`:''}
+     <form id="slotForm" style="display:grid;gap:8px;margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+      <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Erster Termin<input type="date" id="slD" required></label><label>Von<input type="time" id="slT"></label><label>Bis<input type="time" id="slE"></label></div>
+      <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Raum<input type="text" id="slR" placeholder="z. B. Raum 2.14"></label><label style="flex:1">Wiederholen<select id="slRep"><option value="0">Einmalig</option><option value="7" selected>Jede Woche</option><option value="14">Alle 2 Wochen</option></select></label></div>
+      <label id="slUntilL">Bis einschließlich<input type="date" id="slU"></label>
+      <button class="btn small" style="justify-self:start">Termine eintragen</button><span class="muted" id="slMsg" style="font-size:13px"></span></form></div></div>
+   <div class="side2"><div class="panel"><h2 style="margin-bottom:10px">Organisatorisches</h2><div style="display:grid;gap:10px">${INFO.map(([k,l,ph])=>`<label>${l}<input type="text" data-info="${k}" value="${esc(i[k]||'')}" placeholder="${esc(ph)}" ${k==='lms'?'inputmode="url" autocapitalize="off"':''}></label>`).join('')}
+     <label>Benotung<textarea data-info="grading" rows="5" placeholder="z. B. 60 % Klausur, 40 % Projekt; Notenschlüssel …">${esc(i.grading||'')}</textarea></label></div>
+    ${lms?`<a class="btn ghost small" style="display:inline-block;margin-top:12px;text-decoration:none" href="${esc(lms)}" target="_blank" rel="noopener">Kursseite öffnen</a>`:''}</div>
+    <div class="panel"><h2>Notizen zur Organisation</h2><textarea id="infNotes" rows="6" placeholder="Abgaben, Gruppen, Literatur, Besonderheiten …" style="margin-top:8px">${esc(i.notes||'')}</textarea></div></div></div>
   <div class="sec"><h2 style="margin-bottom:10px">Unterlagen zum Modul</h2><div class="infoPdf">${pdfPane(m,'Modulbeschreibung oder Infoblatt hier ablegen')}</div></div>`;
   bindPdfPane(m);
-  const set=(k,val)=>{m.info||={};m.info[k]=val;saveS(600)};
-  $('infGoals').oninput=e=>set('goals',e.target.value);$('infNotes').oninput=e=>set('notes',e.target.value);
-  b.querySelectorAll('[data-info]').forEach(x=>x.oninput=()=>set(x.dataset.info,x.value.trim()));
+  const set=(k,val)=>{i[k]=val;saveS(600)};
+  $('infNotes').oninput=e=>set('notes',e.target.value);
+  b.querySelectorAll('[data-info]').forEach(x=>x.oninput=()=>set(x.dataset.info,x.tagName==='TEXTAREA'?x.value:x.value.trim()));
+  $('goalForm').onsubmit=e=>{e.preventDefault();const t=$('goalIn').value.trim();if(!t)return;i.goalList.push({id:uid(),text:t,done:false});document.activeElement.blur();saveS(0);render();$('goalIn').focus()};
+  b.querySelectorAll('[data-goal]').forEach(x=>x.onchange=()=>{const g=i.goalList.find(g=>g.id===x.dataset.goal);if(g){g.done=x.checked;saveS();render()}});
+  b.querySelectorAll('[data-delgoal]').forEach(x=>x.onclick=()=>{i.goalList=i.goalList.filter(g=>g.id!==x.dataset.delgoal);saveS(0);render()});
+  b.querySelectorAll('[data-delslot]').forEach(x=>x.onclick=()=>{i.slots=i.slots.filter(g=>g.id!==x.dataset.delslot);saveS(0);render()});
+  const rep=()=>{$('slUntilL').hidden=$('slRep').value==='0'};$('slRep').onchange=rep;rep();
+  $('slotForm').onsubmit=e=>{e.preventDefault();const d=$('slD').value;if(!d)return;const step=+$('slRep').value,u=$('slU').value;
+    if(step&&!u){$('slMsg').textContent='Bitte „Bis einschließlich“ angeben.';return}
+    const base={time:$('slT').value,end:$('slE').value,room:$('slR').value.trim()};let x=parseD(d),n=0;
+    do{i.slots.push({id:uid(),date:ymd(x),...base});n++;x=new Date(x.getFullYear(),x.getMonth(),x.getDate()+step)}while(step&&ymd(x)<=u&&n<60);
+    document.activeElement.blur();saveS(0);render();status(n+' Termine eingetragen')};
 }
 
 /* ---------- lesson ---------- */
@@ -533,7 +558,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=
 window.addEventListener('appinstalled',()=>{installEvt=null;renderSide()});
 
 /* ---------- Updates ---------- */
-const VERSION='7';
+const VERSION='8';
 async function checkUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
     if(j.v&&j.v!==VERSION&&!$('updBar')){const d=document.createElement('div');d.id='updBar';d.className='updBar';d.innerHTML='<span>Es gibt eine neue Version vom Studienbuch.</span><button class="btn small" id="updGo">Jetzt laden</button>';document.body.appendChild(d);
