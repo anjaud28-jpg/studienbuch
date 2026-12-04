@@ -235,7 +235,7 @@ function viewSet(v){
     <div class="row"><button class="btn" id="expBtn">Backup herunterladen</button><button class="btn ghost" id="impBtn2">Backup einspielen</button></div><p class="muted" id="bkMsg" style="font-size:13px"></p></div>
    <div class="panel"><h2>Uni-Postfach</h2><p class="muted">Trag die Webadresse deines Uni-Portals oder Postfachs ein. Dann erscheint links ein Knopf, der es direkt öffnet.</p><div style="display:grid;gap:6px"><input type="text" id="mailName" placeholder="Name auf dem Knopf, z. B. Uni-Mail" value="${esc(S.mailName||'')}"><input type="text" inputmode="url" autocapitalize="off" id="mailIn" placeholder="https://…" value="${esc(S.mailUrl||'')}"></div></div>
    <div class="panel"><h2>Als App installieren</h2><p style="margin:0 0 8px"><b>Laptop (Edge oder Chrome):</b> rechts in der Adressleiste auf das Symbol „App installieren“ klicken. Danach startet das Studienbuch wie ein Programm aus dem Startmenü.</p><p style="margin:0 0 8px"><b>iPhone/iPad:</b> in Safari auf Teilen ⇧ und „Zum Home-Bildschirm“.</p><p style="margin:0"><b>Android:</b> Chrome-Menü ⋮ und „App installieren“.</p></div>
-   <div class="panel"><h2>Speicher</h2><p class="muted" id="storeInfo">Wird berechnet …</p></div>
+   <div class="panel"><h2>Speicher &amp; Version</h2><p class="muted" id="storeInfo">Wird berechnet …</p><p class="muted" style="font-size:13px">Version ${VERSION}</p><button class="btn ghost small" id="updCheck">Nach Updates suchen</button> <span class="muted" id="updMsg" style="font-size:13px"></span></div>
   </div>`;
   $('mailIn').onchange=e=>{S.mailUrl=safeUrl(e.target.value);saveS(0);renderSide()};
   $('mailName').onchange=e=>{S.mailName=e.target.value.trim();saveS(0);renderSide()};
@@ -246,6 +246,7 @@ function viewSet(v){
     if(last.modules.length)arm(b,`Mit ${last.modules.length} Modulen löschen?`,go2);else b.onclick=go2});
   v.querySelectorAll('[data-rmprog]').forEach(b=>arm(b,'Wirklich alles löschen?',()=>{const pr=S.programs.find(x=>x.id===b.dataset.rmprog);pr.semesters.forEach(se=>se.modules.forEach(m=>{delete CARDS[m.id];m.lessons.forEach(l=>{delete NOTES[l.id];l.files.forEach(f=>{IDB.del('files',f.id).catch(()=>{});Sync.remove(f.id)})})}));S.programs=S.programs.filter(x=>x!==pr);if(!findSem(S.current))S.current=allSems()[0]?.s.id||'';saveS(0);saveCards();saveNote();render()}));
   bindSync();
+  $('updCheck').onclick=async()=>{$('updMsg').textContent='Prüft …';await checkUpdate();$('updMsg').textContent=$('updBar')?'Neue Version gefunden, siehe unten.':'Du hast die neueste Version.'};
   $('expBtn').onclick=exportBackup;$('impBtn2').onclick=()=>$('backupPick').click();
   (async()=>{try{const e=await navigator.storage.estimate();const p=await navigator.storage.persisted?.();$('storeInfo').textContent=`Belegt: ${(e.usage/1048576).toFixed(1)} MB. ${p?'Der Browser löscht die Daten nicht automatisch.':'Tipp: App installieren, dann behält der Browser die Daten sicher.'}`}catch(x){$('storeInfo').textContent='Keine Angabe möglich.'}})();
 }
@@ -558,7 +559,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=
 window.addEventListener('appinstalled',()=>{installEvt=null;renderSide()});
 
 /* ---------- Updates ---------- */
-const VERSION='8';
+const VERSION='9';
 async function checkUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
     if(j.v&&j.v!==VERSION&&!$('updBar')){const d=document.createElement('div');d.id='updBar';d.className='updBar';d.innerHTML='<span>Es gibt eine neue Version vom Studienbuch.</span><button class="btn small" id="updGo">Jetzt laden</button>';document.body.appendChild(d);
