@@ -144,3 +144,4 @@ input[type=time]{flex:none;width:auto}
 label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 label.todo{display:flex;color:inherit;font-size:inherit}
 .side>.addMod,.side .sem .addMod{align-self:flex-start}
+.updBar{position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--spine);color:#fff;border-radius:14px;padding:10px 12px 10px 18px;display:flex;gap:14px;align-items:center;box-shadow:0 10px 30px -10px #0008;width:max-content;max-width:calc(100% - 32px)}

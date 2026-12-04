@@ -16,3 +16,6 @@ Eine eigene Lern- und Organisations-App fürs Studium: Semester → Module → L
 | `sw.js` | Offline-Speicher (Service Worker) |
 | `supabase-setup.sql` | Einmal in Supabase ausführen |
 | `vendor/` | Fremd-Bibliotheken: pdf.js (PDF-Anzeige), supabase-js (Sync) |
+
+## Neue Version veröffentlichen
+Bei jeder Änderung `VERSION` in `app.js` und `v` in `version.json` gleich hochzählen. Die App merkt dann beim Öffnen, dass es ein Update gibt, und zeigt „Jetzt laden“.

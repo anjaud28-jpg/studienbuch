@@ -469,6 +469,17 @@ window.addEventListener('hashchange',()=>{route=readHash();render()});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;renderSide()});
 window.addEventListener('appinstalled',()=>{installEvt=null;renderSide()});
 
+/* ---------- Updates ---------- */
+const VERSION='5';
+async function checkUpdate(){
+  try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
+    if(j.v&&j.v!==VERSION&&!$('updBar')){const d=document.createElement('div');d.id='updBar';d.className='updBar';d.innerHTML='<span>Es gibt eine neue Version vom Studienbuch.</span><button class="btn small" id="updGo">Jetzt laden</button>';document.body.appendChild(d);
+      $('updGo').onclick=async()=>{try{const rs=await navigator.serviceWorker?.getRegistrations?.();for(const x of rs||[])await x.update();const ks=await caches.keys();for(const k of ks)await caches.delete(k)}catch(e){}location.reload()}}
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkUpdate()});
+setInterval(checkUpdate,10*60000);
+
 /* ---------- boot ---------- */
 async function boot(){
   route=readHash();
@@ -480,6 +491,7 @@ async function boot(){
   loaded=true;render();
   await Sync.init();if(!Sync.user)status(Sync.sb?'Nicht angemeldet: nur auf diesem Gerät':'Auf diesem Gerät gespeichert');
   try{navigator.storage?.persist?.()}catch(e){}
+  checkUpdate();
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 boot();
