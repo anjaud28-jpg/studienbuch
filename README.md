@@ -1,0 +1,18 @@
+# Mein Studienbuch
+
+Eine eigene Lern- und Organisations-App fürs Studium: Semester → Module → Lessons mit Vorlesungs-PDF, Notizblock, To-dos und Links, dazu ein Karteikasten (Fach 1–5) und ein reiner Uni-Kalender für Termine und Fristen.
+
+- Läuft im Browser und lässt sich als App installieren (Laptop: Edge/Chrome „App installieren“, iPhone/iPad: Safari „Zum Home-Bildschirm“).
+- Funktioniert offline, Daten liegen zuerst auf dem Gerät (IndexedDB).
+- Optionaler Sync zwischen Geräten über ein eigenes, kostenloses Supabase-Konto (siehe `ANLEITUNG-SYNC.md`).
+
+## Dateien
+| Datei | Wofür |
+|---|---|
+| `index.html` | Grundgerüst der Seite |
+| `style.css` | Aussehen |
+| `app.js` | Die ganze Logik |
+| `config.js` | Supabase-Adresse und öffentlicher Schlüssel für den Sync |
+| `sw.js` | Offline-Speicher (Service Worker) |
+| `supabase-setup.sql` | Einmal in Supabase ausführen |
+| `vendor/` | Fremd-Bibliotheken: pdf.js (PDF-Anzeige), supabase-js (Sync) |

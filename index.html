@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mein Studienbuch</title>
+<meta name="theme-color" content="#2e1f4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Studienbuch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <nav class="side" id="side"></nav>
+  <div class="scrim" id="scrim"></div>
+  <main class="main" id="main">
+    <div class="top"><button class="menu" id="menuBtn" aria-label="Menü">☰</button><div class="crumbs" id="crumbs">Mein Studienbuch</div><div class="status" id="status">Lädt …</div></div>
+    <div class="wrap" id="view"><p class="muted">Dein Studienbuch wird geladen …</p></div>
+  </main>
+</div>
+<div id="learn" hidden></div>
+<input type="file" id="filePick" accept="application/pdf" multiple hidden>
+<input type="file" id="backupPick" accept="application/json,.json" hidden>
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
