@@ -371,7 +371,7 @@ function viewLesson(v){
    ${pdfPane(l,'Vorlesungsfolien hier ablegen')}
    <aside class="side2">
     <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Notizen</h2><span class="muted" style="font-size:12px">speichert automatisch</span></div><textarea class="notes" id="notes" placeholder="Deine Mitschrift zu dieser Lesson …">${esc(NOTES[l.id]||'')}</textarea></div>
-    <div class="panel"><h2 style="margin-bottom:6px">To-dos nach der Vorlesung</h2><div id="todoList">${l.todos.map(t=>`<div class="todo ${t.done?'done':''}"><input type="checkbox" data-todo="${l.id}|${t.id}" ${t.done?'checked':''} aria-label="erledigt"><span>${esc(t.text)}${t.due?` <small style="color:${!t.done&&t.due<today()?'var(--bad)':'var(--mute)'}">bis ${esc(fmtDate(t.due))}</small>`:''}</span><button class="x" data-deltodo="${t.id}" aria-label="To-do löschen">✕</button></div>`).join('')||'<p class="muted" style="margin:4px 0">Noch keine To-dos.</p>'}</div>
+    <div class="panel"><h2 style="margin-bottom:6px">To-dos nach der Vorlesung</h2><div id="todoList">${l.todos.map(t=>ui.editTodo===t.id?`<form id="todoEdit" style="display:grid;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)"><input type="text" id="teT" value="${esc(t.text)}"><div class="row" style="flex-wrap:nowrap"><label class="muted" for="teD" style="font-size:13px;white-space:nowrap">Frist</label><input type="date" id="teD" value="${esc(t.due||'')}"><button class="btn small">Speichern</button><button class="btn ghost small" type="button" id="teX">Abbrechen</button></div></form>`:`<div class="todo ${t.done?'done':''}"><input type="checkbox" data-todo="${l.id}|${t.id}" ${t.done?'checked':''} aria-label="erledigt"><span>${esc(t.text)}${t.due?` <small style="color:${!t.done&&t.due<today()?'var(--bad)':'var(--mute)'}">bis ${esc(fmtDate(t.due))}</small>`:''}</span><button class="x" data-edittodo="${t.id}" aria-label="To-do bearbeiten" title="Bearbeiten">✎</button><button class="x" data-deltodo="${t.id}" aria-label="To-do löschen">✕</button></div>`).join('')||'<p class="muted" style="margin:4px 0">Noch keine To-dos.</p>'}</div>
      <form id="todoForm" style="display:grid;gap:6px;margin-top:8px"><input type="text" id="todoIn" placeholder="z. B. Übungsblatt 2 abgeben"><div class="row" style="flex-wrap:nowrap"><label class="muted" for="todoDue" style="font-size:13px;white-space:nowrap">Frist</label><input type="date" id="todoDue"><button class="btn small">Hinzufügen</button></div></form></div>
     <div class="panel links"><h2 style="margin-bottom:6px">Links</h2>${l.links.map(k=>{const u=safeUrl(k.url);return `<div class="todo"><span>${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(k.title||u)}</a>`:esc(k.title)}</span><button class="x" data-dellink="${k.id}" aria-label="Link löschen">✕</button></div>`}).join('')||'<p class="muted" style="margin:4px 0">Noch keine Links.</p>'}
      <form id="linkForm" style="display:grid;gap:6px;margin-top:8px"><input type="text" inputmode="url" autocapitalize="off" id="linkUrl" placeholder="https://…"><div class="row" style="flex-wrap:nowrap"><input type="text" id="linkTitle" placeholder="Name (optional)"><button class="btn small">Hinzufügen</button></div></form></div>
@@ -383,6 +383,10 @@ function viewLesson(v){
   $('lesDate').onchange=e=>{l.date=e.target.value;saveS()};
   $('lesTime').onchange=e=>{l.time=e.target.value;saveS()};
   const n=$('notes');n.oninput=()=>{NOTES[l.id]=n.value;saveNote()};
+  b2: {const f=$('todoEdit');if(!f)break b2;const t=l.todos.find(x=>x.id===ui.editTodo);
+    f.onsubmit=e=>{e.preventDefault();const tx=$('teT').value.trim();if(tx)t.text=tx;t.due=$('teD').value||'';ui.editTodo=null;document.activeElement?.blur();saveS(0);render()};
+    $('teX').onclick=()=>{ui.editTodo=null;render()};setTimeout(()=>$('teT')?.focus(),0)}
+  v.querySelectorAll('[data-edittodo]').forEach(x=>x.onclick=()=>{ui.editTodo=x.dataset.edittodo;render()});
   $('todoForm').onsubmit=e=>{e.preventDefault();const t=$('todoIn').value.trim();if(!t)return;l.todos.push({id:uid(),text:t,done:false,due:$('todoDue').value||''});document.activeElement.blur();saveS();render();$('todoIn').focus()};
   $('linkForm').onsubmit=e=>{e.preventDefault();const u=safeUrl($('linkUrl').value);if(!u){$('linkUrl').focus();return}l.links.push({id:uid(),url:u,title:$('linkTitle').value.trim()});document.activeElement.blur();saveS();render()};
   $('cardForm').onsubmit=e=>{e.preventDefault();const q=$('cq').value.trim(),a=$('ca').value.trim();if(!q||!a)return;(CARDS[m.id]||=[]).push({id:uid(),q,a,lesson:l.id,box:1,ok:0,bad:0});document.activeElement.blur();saveCards();render();$('cq').focus()};
@@ -574,7 +578,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=
 window.addEventListener('appinstalled',()=>{installEvt=null;renderSide()});
 
 /* ---------- Updates ---------- */
-const VERSION='10';
+const VERSION='11';
 async function checkUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
     if(j.v&&j.v!==VERSION&&!$('updBar')){const d=document.createElement('div');d.id='updBar';d.className='updBar';d.innerHTML='<span>Es gibt eine neue Version vom Studienbuch.</span><button class="btn small" id="updGo">Jetzt laden</button>';document.body.appendChild(d);
