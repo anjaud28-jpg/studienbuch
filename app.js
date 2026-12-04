@@ -123,7 +123,7 @@ function calItems(){
 
 /* ---------- routing ---------- */
 const HASH={cal:'#kalender',set:'#einstellungen'};
-function go(v,id){route={v,id};let h='';if(HASH[v])h=HASH[v];else if(v!=='home')h='#'+v[0]+'-'+id;try{history.replaceState(null,'',location.pathname+location.search+h)}catch(e){}closeSide();render();$('main').scrollTop=0}
+function go(v,id){route={v,id};let h='';if(HASH[v])h=HASH[v];else if(v!=='home')h='#'+v[0]+'-'+id;try{history.replaceState(null,'',location.pathname+location.search+h)}catch(e){}closeSide();go.jumped=true;render();$('main').scrollTop=0}
 function readHash(){const h=location.hash||'';if(h==='#kalender')return{v:'cal'};if(h==='#einstellungen')return{v:'set'};const m=/^#([lmk])-([a-z0-9]+)$/.exec(h);if(!m)return{v:'home'};return{v:m[1]==='l'?'lesson':'module',id:m[2],k:m[1]==='k'}}
 
 /* ---------- sidebar ---------- */
@@ -147,7 +147,8 @@ function renderSide(){
 function render(){
   if(isTyping()){renderLater=true;return}
   renderLater=false;renderSide();
-  const v=$('view');
+  const v=$('view');const mainEl=$('main'),y=mainEl.scrollTop;keepPane=$('pdfPane');if(keepPane){const pg=keepPane.querySelector('.pages');keepPane._st=pg?pg.scrollTop:0;keepPane._sl=pg?pg.scrollLeft:0}
+  requestAnimationFrame(()=>{if(Math.abs(mainEl.scrollTop-y)>2&&!go.jumped)mainEl.scrollTop=y;go.jumped=false});
   if(!loaded){v.innerHTML='<p class="muted">Dein Studienbuch wird geladen …</p>';return}
   if(route.v==='cal')return viewCal(v);
   if(route.v==='set')return viewSet(v);
@@ -412,10 +413,11 @@ $('filePick').onchange=e=>{const o=ui.uploadTo;if(o)upload(o,[...e.target.files]
 const pdfCache={};let pdfToken=0;
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';
 const PENS=['#1b1724','#d4452e','#2b5fd9','#1f9d5c'],MARKS=['#ffd400','#7cf06b','#ff8fd0','#6fd3ff'];
+let keepPane=null;
 const tool={mode:'view',pen:PENS[1],mark:MARKS[0]};let penSeen=false;const undoStack=[];
 function pdfPane(o,emptyTitle){
   o.files||=[];if(!o.files.find(f=>f.id===ui.file[o.id]))ui.file[o.id]=o.files[0]?.id;const cur=ui.file[o.id];
-  return `<section class="pdfPane" id="pdfPane"><div class="pdfBar">${o.files.map(f=>`<button class="fileTab ${f.id===cur?'on':''}" data-file="${f.id}" title="${esc(f.name)}">${esc(f.name)}</button>`).join('')}
+  return `<section class="pdfPane" id="pdfPane" data-key="${esc(o.id+'|'+cur+'|'+ui.zoom+'|'+o.files.map(f=>f.id).join(','))}"><div class="pdfBar">${o.files.map(f=>`<button class="fileTab ${f.id===cur?'on':''}" data-file="${f.id}" title="${esc(f.name)}">${esc(f.name)}</button>`).join('')}
    <span style="flex:1"></span>${o.files.length?`<button class="btn ghost small" id="zOut" aria-label="Verkleinern">−</button><button class="btn ghost small" id="zIn" aria-label="Vergrößern">+</button><button class="btn ghost small" id="openFile">Öffnen</button><button class="btn ghost small" id="delFile">Entfernen</button>`:''}<button class="btn small" id="addFile">+ PDF</button></div>
    ${o.files.length?`<div class="inkBar" id="inkBar"></div><div class="pages" id="pages"><p class="muted">PDF wird geladen …</p></div>`:`<div class="drop" id="drop"><div><h3>${esc(emptyTitle)}</h3><p>PDF hierher ziehen oder auf „+ PDF“ tippen.</p></div></div>`}</section>`;
 }
@@ -431,6 +433,10 @@ function inkBar(){
 }
 function setTouch(){document.querySelectorAll('canvas.ink').forEach(c=>c.style.touchAction=(tool.mode!=='view'&&!penSeen)?'none':'pan-x pan-y')}
 function bindPdfPane(o){
+  // Gleiches PDF wie vorher: die alte Ansicht behalten, damit die Scroll-Position bleibt
+  const np=$('pdfPane');let kept=false;
+  if(keepPane&&np&&keepPane.dataset.key===np.dataset.key&&keepPane.querySelector('.pg')){np.replaceWith(keepPane);kept=true;const pg=keepPane.querySelector('.pages');if(pg){pg.scrollTop=keepPane._st||0;pg.scrollLeft=keepPane._sl||0}}
+  keepPane=null;
   $('addFile').onclick=()=>{ui.uploadTo=o;$('filePick').click()};
   const drop=$('pdfPane');
   drop.ondragover=e=>{e.preventDefault();($('drop')||drop).classList.add('hover')};drop.ondragleave=()=>($('drop')||drop).classList.remove('hover');
@@ -441,7 +447,7 @@ function bindPdfPane(o){
   $('zOut').onclick=()=>{ui.zoom=Math.max(.5,ui.zoom-.25);showPdf(ui.file[o.id])};
   $('openFile').onclick=async()=>{const b=await getFile(ui.file[o.id]);if(b){const u=URL.createObjectURL(b);window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),60000)}};
   arm($('delFile'),'Sicher?',()=>{const id=ui.file[o.id];o.files=o.files.filter(f=>f.id!==id);IDB.del('files',id).catch(()=>{});Sync.remove(id);delete pdfCache[id];delete INK[id];saveInk();saveS(0);render()});
-  inkBar();showPdf(ui.file[o.id]);
+  inkBar();if(!kept)showPdf(ui.file[o.id]);
 }
 async function upload(o,files){
   files=files.filter(f=>/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name));if(!files.length)return;
@@ -608,7 +614,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=
 window.addEventListener('appinstalled',()=>{installEvt=null;renderSide()});
 
 /* ---------- Updates ---------- */
-const VERSION='13';
+const VERSION='14';
 async function checkUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
     if(j.v&&j.v!==VERSION&&!$('updBar')){const d=document.createElement('div');d.id='updBar';d.className='updBar';d.innerHTML='<span>Es gibt eine neue Version vom Studienbuch.</span><button class="btn small" id="updGo">Jetzt laden</button>';document.body.appendChild(d);
