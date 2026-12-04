@@ -159,3 +159,5 @@ label.todo{display:flex;color:inherit;font-size:inherit}
 .infoPdf .pdfPane{position:relative;top:0;height:80vh}
 .meet{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--card)}
 .meet summary{cursor:pointer}
+.cardList{display:grid;gap:8px;max-height:420px;overflow-y:auto;padding-right:4px}
+.cardEdit textarea{font-size:15px}

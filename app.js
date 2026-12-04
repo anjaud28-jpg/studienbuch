@@ -384,7 +384,7 @@ function viewLesson(v){
      <form id="linkForm" style="display:grid;gap:6px;margin-top:8px"><input type="text" inputmode="url" autocapitalize="off" id="linkUrl" placeholder="https://…"><div class="row" style="flex-wrap:nowrap"><input type="text" id="linkTitle" placeholder="Name (optional)"><button class="btn small">Hinzufügen</button></div></form></div>
     <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2>Karteikarten</h2><button class="btn ghost small" data-learn="les:${l.id}" ${cards.length?'':'disabled'}>Lernen (${cards.length})</button></div>
      <form id="cardForm" style="display:grid;gap:6px"><textarea id="cq" rows="2" placeholder="Frage"></textarea><textarea id="ca" rows="2" placeholder="Antwort"></textarea><button class="btn small" style="justify-self:start">Karte speichern</button></form>
-     ${cards.slice(-3).reverse().map(c=>`<p class="muted" style="font-size:13px;margin:8px 0 0">• ${esc(c.q)}</p>`).join('')}</div>
+     ${cards.length?`<p class="muted" style="font-size:13px;margin:12px 0 6px">${cards.length} Karten zu dieser Lesson, ${cards.filter(c=>(c.box||1)>=4).length} sitzen schon gut (Fach 4–5)</p><div class="cardList" id="lesCards">${[...cards].reverse().map(c=>cardRow(c,m,false)).join('')}</div>`:''}</div>
    </aside></div>`;
   $('lesTitle').onchange=e=>{l.title=e.target.value.trim()||l.title;saveS()};
   $('lesDate').onchange=e=>{l.date=e.target.value;saveS()};
@@ -401,6 +401,7 @@ function viewLesson(v){
   v.querySelectorAll('[data-edittodo]').forEach(x=>x.onclick=()=>{ui.editTodo=x.dataset.edittodo;render()});
   $('todoForm').onsubmit=e=>{e.preventDefault();const t=$('todoIn').value.trim();if(!t)return;l.todos.push({id:uid(),text:t,done:false,due:$('todoDue').value||''});document.activeElement.blur();saveS();render();$('todoIn').focus()};
   $('linkForm').onsubmit=e=>{e.preventDefault();const u=safeUrl($('linkUrl').value);if(!u){$('linkUrl').focus();return}l.links.push({id:uid(),url:u,title:$('linkTitle').value.trim()});document.activeElement.blur();saveS();render()};
+  bindCardEdit(v,m);
   $('cardForm').onsubmit=e=>{e.preventDefault();const q=$('cq').value.trim(),a=$('ca').value.trim();if(!q||!a)return;(CARDS[m.id]||=[]).push({id:uid(),q,a,lesson:l.id,box:1,ok:0,bad:0});document.activeElement.blur();saveCards();render();$('cq').focus()};
   arm($('delLes'),'Wirklich löschen?',()=>{l.files.forEach(f=>{IDB.del('files',f.id).catch(()=>{});Sync.remove(f.id)});m.lessons=m.lessons.filter(x=>x!==l);saveS(0);go('module',m.id)});
   bindPdfPane(l);
@@ -506,6 +507,21 @@ function bindInk(k,fid,pg){
 }
 
 /* ---------- cards ---------- */
+function cardRow(c,m,showLesson){
+  if(ui.editCard===c.id)return `<form class="card cardEdit" data-cardform="${c.id}" style="display:grid;grid-template-columns:minmax(0,1fr);gap:6px"><textarea data-cf="q" rows="2">${esc(c.q)}</textarea><textarea data-cf="a" rows="3">${esc(c.a)}</textarea>
+    <div class="row">${showLesson?`<select data-cf="lesson" style="flex:1 1 0"><option value="">Ohne Lesson</option>${m.lessons.map((l,i)=>`<option value="${l.id}" ${l.id===c.lesson?'selected':''}>${i+1}. ${esc(l.title)}</option>`).join('')}</select>`:''}<button class="btn small">Speichern</button><button class="btn ghost small" type="button" data-cardcancel="1">Abbrechen</button><button class="btn ghost small" type="button" data-cardreset="1" title="Zurück in Fach 1">Fach 1</button></div></form>`;
+  const li=m.lessons.findIndex(l=>l.id===c.lesson);
+  return `<div class="card"><span class="q">${esc(c.q)}</span><span class="row" style="flex-wrap:nowrap;gap:2px"><span class="pill" style="background:${BOX[(c.box||1)-1]};color:#fff">Fach ${c.box||1}</span><button class="x" data-editcard="${c.id}" aria-label="Karte bearbeiten" title="Bearbeiten">✎</button><button class="x" data-delcard="${c.id}" aria-label="Karte löschen">✕</button></span><span class="a">${esc(c.a)}</span><span class="pill" style="justify-self:end;align-self:end">${c.seen?(c.ok||0)+'× gewusst':'neu'}${showLesson?' · '+(li>=0?'Lesson '+(li+1):'–'):''}</span></div>`;
+}
+function bindCardEdit(root,m){
+  root.querySelectorAll('[data-editcard]').forEach(x=>x.onclick=()=>{ui.editCard=x.dataset.editcard;render()});
+  root.querySelectorAll('[data-cardform]').forEach(f=>{const c=(CARDS[m.id]||[]).find(x=>x.id===f.dataset.cardform);if(!c)return;
+    f.onsubmit=e=>{e.preventDefault();const q=f.querySelector('[data-cf=q]').value.trim(),a=f.querySelector('[data-cf=a]').value.trim();if(q)c.q=q;if(a)c.a=a;const ls=f.querySelector('[data-cf=lesson]');if(ls)c.lesson=ls.value;ui.editCard=null;document.activeElement?.blur();saveCards();render()};
+    f.querySelector('[data-cardcancel]').onclick=()=>{ui.editCard=null;render()};
+    f.querySelector('[data-cardreset]').onclick=e=>{c.box=1;e.target.textContent='Fach 1 ✓';saveCards()};
+    setTimeout(()=>f.querySelector('textarea')?.focus(),0)});
+}
+
 function cardsView(b,m){
   const all=CARDS[m.id]||[];const f=ui.cardFilter;const list=all.filter(c=>!f||c.lesson===f);
   b.innerHTML=`<div class="lesson" style="grid-template-columns:minmax(0,1fr) minmax(280px,.9fr)">
@@ -515,7 +531,8 @@ function cardsView(b,m){
    <div class="row" style="flex-wrap:nowrap"><select id="cl2"><option value="">Ohne Lesson</option>${m.lessons.map((l,i)=>`<option value="${l.id}">${i+1}. ${esc(l.title)}</option>`).join('')}</select><button class="btn small">Speichern</button></div></form>
    <details style="margin-top:12px" ${ui.importOpen?'open':''} id="impDet"><summary style="cursor:pointer;font-weight:600">Mehrere Karten importieren</summary><p class="muted" style="font-size:13px">Eine Karte pro Zeile, Frage und Antwort getrennt durch Tab, Semikolon oder „ :: “. So kannst du auch deinen Karteikasten aus Claude übernehmen: lass ihn dir dort in diesem Format ausgeben und füge ihn hier ein.</p><textarea id="impTxt" rows="5" placeholder="Was ist ein Meilenstein? ; Ein Ereignis ohne Dauer, das einen Projektabschnitt abschließt"></textarea><button class="btn small" id="impBtn" style="margin-top:6px">Importieren</button> <span class="muted" id="impMsg" style="font-size:13px"></span></details></div></div>
   <div class="sec"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2>Alle Karten</h2><select id="cf" style="width:auto"><option value="">Alle Lessons</option>${m.lessons.map((l,i)=>`<option value="${l.id}" ${f===l.id?'selected':''}>${i+1}. ${esc(l.title)}</option>`).join('')}</select></div>
-  <div style="display:grid;gap:8px">${list.map(c=>{const li=m.lessons.findIndex(l=>l.id===c.lesson);return `<div class="card"><span class="q">${esc(c.q)}</span><span class="row" style="flex-wrap:nowrap"><span class="pill" style="background:${BOX[(c.box||1)-1]};color:#fff">Fach ${c.box||1}</span><button class="x" data-delcard="${c.id}" aria-label="Karte löschen">✕</button></span><span class="a">${esc(c.a)}</span><span class="pill" style="justify-self:end;align-self:end">${li>=0?'Lesson '+(li+1):'–'}</span></div>`}).join('')||'<div class="empty">Noch keine Karten. Leg oben eine an oder importiere eine Liste.</div>'}</div></div>`;
+  <div style="display:grid;gap:8px">${list.map(c=>cardRow(c,m,true)).join('')||'<div class="empty">Noch keine Karten. Leg oben eine an oder importiere eine Liste.</div>'}</div></div>`;
+  bindCardEdit(b,m);
   $('cf').onchange=e=>{ui.cardFilter=e.target.value;render()};
   $('impDet').ontoggle=e=>ui.importOpen=e.target.open;
   $('cardForm2').onsubmit=e=>{e.preventDefault();const q=$('cq2').value.trim(),a=$('ca2').value.trim();if(!q||!a)return;(CARDS[m.id]||=[]).push({id:uid(),q,a,lesson:$('cl2').value,box:1,ok:0,bad:0});document.activeElement.blur();saveCards();render()};
@@ -575,7 +592,8 @@ document.addEventListener('click',e=>{
   if(d.file){ui.file[route.id]=d.file;return render()}
   if(d.deltodo){const r=findLes(route.id);r.l.todos=r.l.todos.filter(x=>x.id!==d.deltodo);saveS();return render()}
   if(d.dellink){const r=findLes(route.id);r.l.links=r.l.links.filter(x=>x.id!==d.dellink);saveS();return render()}
-  if(d.delcard){const r=findMod(route.id);CARDS[r.m.id]=(CARDS[r.m.id]||[]).filter(c=>c.id!==d.delcard);saveCards();return render()}
+  if(d.delcard){if(!t.dataset.armed){t.dataset.armed=1;t.textContent='Löschen?';t.style.cssText='background:var(--bad);color:#fff;font-size:12px;font-weight:600';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='✕';t.style.cssText=''}},3500);return}
+    for(const k in CARDS)CARDS[k]=CARDS[k].filter(c=>c.id!==d.delcard);saveCards();return render()}
   if(d.delev){e.preventDefault();S.events=(S.events||[]).filter(x=>x.id!==d.delev);saveS(0);return render()}
   if(d.day){ui.calSel=d.day;const dd=parseD(d.day);if(dd.getMonth()!==ui.calMonth?.getMonth())ui.calMonth=new Date(dd.getFullYear(),dd.getMonth(),1);return render()}
   if(d.learn)return startLearn(d.learn);
@@ -590,7 +608,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=
 window.addEventListener('appinstalled',()=>{installEvt=null;renderSide()});
 
 /* ---------- Updates ---------- */
-const VERSION='12';
+const VERSION='13';
 async function checkUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
     if(j.v&&j.v!==VERSION&&!$('updBar')){const d=document.createElement('div');d.id='updBar';d.className='updBar';d.innerHTML='<span>Es gibt eine neue Version vom Studienbuch.</span><button class="btn small" id="updGo">Jetzt laden</button>';document.body.appendChild(d);
