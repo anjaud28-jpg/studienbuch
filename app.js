@@ -284,18 +284,34 @@ function viewModule(v){
   crumbs([{t:'Übersicht',go:'home'},{t:p.name+', '+s.nr+'. Semester'},{t:m.title}]);
   v.innerHTML=`<div class="row" style="justify-content:space-between;gap:12px"><div class="row" style="gap:14px;flex-wrap:nowrap"><span class="tab" style="background:${esc(m.color)};width:14px;height:44px"></span><h1 id="modTitle">${esc(m.title)}</h1></div>
    <div class="row"><button class="btn ghost small" id="renMod">Umbenennen</button><button class="btn ghost small" id="colMod">Farbe</button><button class="btn ghost small" id="delMod">Modul löschen</button></div></div>
-   <div class="tabs"><button data-mtab="lessons" class="${ui.modTab!=='cards'?'on':''}">Lessons</button><button data-mtab="cards" class="${ui.modTab==='cards'?'on':''}">Karteikasten (${(CARDS[m.id]||[]).length})</button></div><div id="modBody"></div>`;
+   <div class="tabs"><button data-mtab="info" class="${ui.modTab==='info'?'on':''}">Info</button><button data-mtab="lessons" class="${ui.modTab==='lessons'?'on':''}">Lessons</button><button data-mtab="cards" class="${ui.modTab==='cards'?'on':''}">Karteikasten (${(CARDS[m.id]||[]).length})</button></div><div id="modBody"></div>`;
   $('renMod').onclick=()=>{const h=$('modTitle');h.outerHTML=`<input type="text" id="modTitleIn" value="${esc(m.title)}" style="font-size:22px;max-width:520px">`;const i=$('modTitleIn');i.focus();i.select();let d=false;const done=()=>{if(d)return;d=true;const t=i.value.trim();if(t){m.title=t;saveS(0)}i.blur();render()};i.onkeydown=e=>{if(e.key==='Enter')done()};i.onblur=done};
   $('colMod').onclick=()=>{m.color=COLORS[(COLORS.indexOf(m.color)+1)%COLORS.length];saveS();render()};
   arm($('delMod'),'Wirklich löschen?',()=>{s.modules=s.modules.filter(x=>x!==m);saveS(0);go('home')});
   const b=$('modBody');
   if(ui.modTab==='cards')return cardsView(b,m);
+  if(ui.modTab==='info')return infoView(b,m);
   b.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${m.lessons.map((l,i)=>{const d=l.todos.filter(t=>t.done).length;
     return `<button class="les" data-les="${l.id}"><span class="num" style="background:${esc(m.color)}">${i+1}</span><span style="display:flex;flex-direction:column;gap:4px;flex:1"><h3>${esc(l.title)}</h3>
     <span class="muted" style="font-size:13px">${l.date?esc(fmtDate(l.date))+' · ':''}${l.files.length} PDF · ${l.links.length} Links</span>
     <span style="font-size:13px;color:${l.todos.length&&d===l.todos.length?'var(--ok)':'var(--mute)'}">${l.todos.length?`To-dos ${d}/${l.todos.length}`:'Keine To-dos'}${NOTES[l.id]?' · Notizen':''}</span></span></button>`}).join('')}
     <button class="les" id="addLes" style="border-style:dashed;justify-content:center;align-items:center;color:var(--mute)"><h3>+ Lesson</h3></button></div>`;
   $('addLes').onclick=()=>{m.lessons.push(newLesson(m.lessons.length+1));saveS(0);render()};
+}
+
+/* ---------- module info ---------- */
+const INFO=[['lecturer','Lehrende','z. B. Prof. Muster'],['contact','Kontakt / Sprechstunde','E-Mail, Raum, Zeiten'],['ects','ECTS',''],['exam','Prüfungsform','z. B. Klausur 60 min + Projektarbeit'],['grading','Benotung','z. B. 60 % Klausur, 40 % Projekt'],['when','Termine & Raum','z. B. Mo 9:00, Raum 2.14'],['attendance','Anwesenheit','z. B. 80 % Pflicht'],['lms','Kursseite (Link)','https://…']];
+function infoView(b,m){
+  const i=m.info||{};const lms=safeUrl(i.lms);
+  b.innerHTML=`<div class="lesson" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)">
+   <div class="panel" style="border-top:6px solid ${esc(m.color)}"><h2>Ziele des Moduls</h2><p class="muted" style="margin:4px 0 10px;font-size:14px">Was du nach dem Modul können sollst. Ein Ziel pro Zeile.</p>
+    <textarea id="infGoals" rows="8" placeholder="z. B. Projektpläne mit Meilensteinen erstellen">${esc(i.goals||'')}</textarea>
+    <h2 style="margin-top:18px">Notizen zur Organisation</h2><textarea id="infNotes" rows="5" placeholder="Abgaben, Gruppen, Literatur, Besonderheiten …" style="margin-top:8px">${esc(i.notes||'')}</textarea></div>
+   <div class="panel"><h2 style="margin-bottom:10px">Organisatorisches</h2><div style="display:grid;gap:10px">${INFO.map(([k,l,ph])=>`<label>${l}<input type="text" data-info="${k}" value="${esc(i[k]||'')}" placeholder="${esc(ph)}" ${k==='lms'?'inputmode="url" autocapitalize="off"':''}></label>`).join('')}</div>
+    ${lms?`<a class="btn ghost small" style="display:inline-block;margin-top:12px;text-decoration:none" href="${esc(lms)}" target="_blank" rel="noopener">Kursseite öffnen</a>`:''}</div></div>`;
+  const set=(k,val)=>{m.info||={};m.info[k]=val;saveS(600)};
+  $('infGoals').oninput=e=>set('goals',e.target.value);$('infNotes').oninput=e=>set('notes',e.target.value);
+  b.querySelectorAll('[data-info]').forEach(x=>x.oninput=()=>set(x.dataset.info,x.value.trim()));
 }
 
 /* ---------- lesson ---------- */
