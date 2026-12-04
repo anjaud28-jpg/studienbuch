@@ -12,6 +12,13 @@ create table if not exists public.studienbuch (
 
 alter table public.studienbuch enable row level security;
 
+-- Seit 2026 gibt Supabase neue Tabellen nicht mehr automatisch für die App frei.
+-- Ohne diese Zeile kommt beim Sync "permission denied for table studienbuch".
+-- Nur angemeldete Nutzer (authenticated) bekommen Zugriff, die Policies unten
+-- sorgen dafür, dass jede:r nur die eigenen Zeilen sieht.
+grant select, insert, update, delete on table public.studienbuch to authenticated;
+revoke all on table public.studienbuch from anon;
+
 drop policy if exists "eigene Daten lesen" on public.studienbuch;
 drop policy if exists "eigene Daten anlegen" on public.studienbuch;
 drop policy if exists "eigene Daten ändern" on public.studienbuch;
