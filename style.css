@@ -140,3 +140,7 @@ form .row .btn{flex:none}
 form .row input,form .row select{flex:1 1 0}
 input[type=time]{flex:none;width:auto}
 @media(max-width:900px){.lesson{grid-template-columns:minmax(0,1fr)!important}}
+.progHead{padding:12px 18px 4px;font-size:12px;color:var(--spineMute);font-weight:600;letter-spacing:.02em}
+label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+label.todo{display:flex;color:inherit;font-size:inherit}
+.side>.addMod,.side .sem .addMod{align-self:flex-start}

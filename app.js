@@ -36,7 +36,7 @@ function status(t,err){const s=$('status');s.textContent=t;s.classList.toggle('e
 const timers={},pending={};
 const KEYS=['struktur','notes','cards'];
 const current=k=>JSON.parse(JSON.stringify(k==='struktur'?S:k==='notes'?NOTES:CARDS));
-function apply(k,d){if(k==='struktur'){S=d;S.events||=[]}else if(k==='notes')NOTES=d||{};else if(k==='cards')CARDS=d||{}}
+function apply(k,d){if(k==='struktur'){S=migrate(d)}else if(k==='notes')NOTES=d||{};else if(k==='cards')CARDS=d||{}}
 function save(key,delay=400){
   Sync.markEdited(key);pending[key]=true;
   clearTimeout(timers[key]);status('Speichert …');
@@ -97,14 +97,18 @@ const Sync={
 async function getFile(id){let b=null;try{b=await IDB.get('files',id)}catch(e){}return b||await Sync.download(id)}
 
 /* ---------- structure helpers ---------- */
-function allMods(){const r=[];S?.semesters.forEach(s=>s.modules.forEach(m=>r.push({s,m})));return r}
+function migrate(x){x=x||newStructure();if(!x.programs){x.programs=x.semesters?.length?[{id:uid(),name:'Mein Studium',semesters:x.semesters}]:[];delete x.semesters}x.events||=[];if(x.mailUrl===undefined)x.mailUrl='';return x}
+function allSems(){const r=[];S?.programs.forEach(p=>p.semesters.forEach(s=>r.push({p,s})));return r}
+function findSem(id){return allSems().find(x=>x.s.id===id)}
+function curSem(){return findSem(S.current)||allSems()[0]||null}
+function allMods(){const r=[];allSems().forEach(({p,s})=>s.modules.forEach(m=>r.push({p,s,m})));return r}
+function newProgram(name,n){return{id:uid(),name,semesters:Array.from({length:n},(_,i)=>({id:uid(),nr:i+1,modules:[]}))}}
 function findMod(id){return allMods().find(x=>x.m.id===id)}
-function findLes(id){for(const {s,m} of allMods()){const l=m.lessons.find(l=>l.id===id);if(l)return{s,m,l}}return null}
+function findLes(id){for(const {p,s,m} of allMods()){const l=m.lessons.find(l=>l.id===id);if(l)return{p,s,m,l}}return null}
 function modStats(m){let t=0,d=0;m.lessons.forEach(l=>l.todos.forEach(x=>{t++;if(x.done)d++}));return{t,d,c:(CARDS[m.id]||[]).length}}
 function newLesson(n){return{id:uid(),title:'Lesson '+n,date:'',links:[],todos:[],files:[]}}
 function newModule(title,i){return{id:uid(),title,color:COLORS[i%COLORS.length],lessons:[1,2,3,4,5,6].map(newLesson)}}
-function newStructure(){const s={current:'s3',mailUrl:'https://www.mci4me.at/',events:[],semesters:[1,2,3,4,5,6].map(n=>({id:'s'+n,nr:n,modules:[]}))};
-  s.semesters[2].modules=[newModule('Projekt- und Prozessmanagement',0),newModule('Entwicklung mobiler Systeme',1)];return s}
+function newStructure(){return{current:'',mailUrl:'',events:[],programs:[]}}
 
 /* all dated things: own events + lesson dates + to-do deadlines */
 function calItems(){
@@ -127,12 +131,13 @@ function renderSide(){
   const curM=route.v==='module'?route.id:route.v==='lesson'?findLes(route.id)?.m.id:null;
   side.innerHTML=`<div class="brand" data-go="home"><span class="rings"><i></i><i></i><i></i></span>Studienbuch</div>
   <div class="sem"><button class="semBtn" data-go="cal"><span>📅 Uni-Kalender</span><small>${calItems().filter(x=>x.date>=today()&&x.type!=='Vorlesung').length||''}</small></button></div>`+
-  S.semesters.map(s=>{const open=s.id===S.current||s.modules.some(m=>m.id===curM)||ui['open_'+s.id];
+  S.programs.map(p=>`<div class="progHead">${esc(p.name)}</div>`+p.semesters.map(s=>{const open=s.id===S.current||s.modules.some(m=>m.id===curM)||ui['open_'+s.id];
     return `<div class="sem"><button class="semBtn" data-sem="${s.id}"><span>${s.nr}. Semester ${s.id===S.current?'<span class="cur">aktuell</span>':''}</span><small>${s.modules.length?s.modules.length+' Module':''} ${open?'▾':'▸'}</small></button>
     ${open?`<div class="mods">${s.modules.map(m=>`<button class="modLink ${m.id===curM?'on':''}" data-mod="${m.id}"><span class="tab" style="background:${esc(m.color)}"></span>${esc(m.title)}</button>
       ${m.id===curM?m.lessons.map((l,i)=>`<button class="lesLink ${route.id===l.id?'on':''}" data-les="${l.id}">${i+1}. ${esc(l.title)}</button>`).join(''):''}`).join('')}
-      <button class="addMod" data-addmod="${s.id}">+ Modul</button></div>`:''}</div>`}).join('')+
-  `<div class="sideFoot"><button id="learnAll">Alles lernen (Karteikasten)</button><a href="${esc(safeUrl(S.mailUrl)||'https://www.mci4me.at/')}" target="_blank" rel="noopener" style="background:#ffffff18;color:#fff;border-radius:8px;padding:9px 10px;text-decoration:none">✉ MCI4me öffnen</a>
+      <button class="addMod" data-addmod="${s.id}">+ Modul</button></div>`:''}</div>`}).join('')+`<button class="addMod" style="margin:2px 0 8px 18px;align-self:flex-start" data-addsem="${p.id}">+ Semester</button>`).join('')+
+  `<div class="sem"><button class="addMod" style="margin:6px 8px" data-go="set">+ Studiengang</button></div>`+
+  `<div class="sideFoot"><button id="learnAll">Alles lernen (Karteikasten)</button>${safeUrl(S.mailUrl)?`<a href="${esc(safeUrl(S.mailUrl))}" target="_blank" rel="noopener" style="background:#ffffff18;color:#fff;border-radius:8px;padding:9px 10px;text-decoration:none">✉ ${esc(S.mailName||'Uni-Postfach')} öffnen</a>`:''}
   ${installEvt?'<button id="instBtn">Als App installieren</button>':''}<button data-go="set">Einstellungen &amp; Sync</button><span style="padding:2px 2px 0">${Sync.user?'Sync an: '+esc(Sync.user.email):Sync.sb?'Sync: nicht angemeldet':'Daten nur auf diesem Gerät'}</span></div>`;
   if($('instBtn'))$('instBtn').onclick=async()=>{installEvt.prompt();try{await installEvt.userChoice}catch(e){}installEvt=null;renderSide()};
 }
@@ -156,14 +161,14 @@ function agendaRow(x){return `<div class="ag"><div class="when">${parseD(x.date)
   <span class="row" style="flex-wrap:nowrap;gap:4px"><span class="typ" style="background:${esc(x.color)}">${esc(x.type)}</span>${x.ev?`<button class="x" data-delev="${x.id}" aria-label="Termin löschen">✕</button>`:''}</span></div>`}
 
 function viewHome(v){
-  const sem=S.semesters.find(s=>s.id===S.current)||S.semesters[0];
   crumbs([{t:'Übersicht'}]);
+  const cs=curSem();if(!cs)return viewStart(v);const sem=cs.s,prog=cs.p;
   const open=[];sem.modules.forEach(m=>m.lessons.forEach((l,i)=>l.todos.forEach(t=>{if(!t.done)open.push({m,l,i,t})})));
   open.sort((a,b)=>(a.t.due||'9999').localeCompare(b.t.due||'9999'));
   const cards=sem.modules.flatMap(m=>CARDS[m.id]||[]);const weak=cards.filter(c=>(c.box||1)<=2).length;
   const lim=ymd(new Date(Date.now()+14*864e5));const soon=calItems().filter(x=>x.date>=today()&&x.date<=lim);
-  v.innerHTML=`<div class="row" style="justify-content:space-between;align-items:flex-end;gap:14px"><div><p class="muted" style="margin:0 0 4px">Digitales Business &amp; Software Engineering</p><h1>${sem.nr}. Semester</h1></div>
-  <div class="row"><label class="muted" for="curSel" style="font-size:13px">Aktuelles Semester</label><select id="curSel" style="width:auto">${S.semesters.map(s=>`<option value="${s.id}" ${s.id===S.current?'selected':''}>${s.nr}. Semester</option>`).join('')}</select></div></div>
+  v.innerHTML=`<div class="row" style="justify-content:space-between;align-items:flex-end;gap:14px"><div><p class="muted" style="margin:0 0 4px">${esc(prog.name)}</p><h1>${sem.nr}. Semester</h1></div>
+  <div class="row"><label class="muted" for="curSel" style="font-size:13px">Aktuelles Semester</label><select id="curSel" style="width:auto">${S.programs.map(p=>`<optgroup label="${esc(p.name)}">${p.semesters.map(s=>`<option value="${s.id}" ${s.id===sem.id?'selected':''}>${s.nr}. Semester</option>`).join('')}</optgroup>`).join('')}</select></div></div>
   <div class="sec"><div class="grid">${sem.modules.map(m=>{const st=modStats(m);const p=st.t?Math.round(st.d/st.t*100):0;
     return `<button class="modCard" data-mod="${m.id}"><span class="band" style="background:${esc(m.color)}"></span><span class="in"><h2>${esc(m.title)}</h2>
     <span class="muted" style="font-size:14px">${m.lessons.length} Lessons · ${st.c} Karteikarten</span>
@@ -176,6 +181,14 @@ function viewHome(v){
   <div class="panel sec"><div class="lesson" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center"><div><h2>Karteikasten</h2><p class="muted" style="margin:6px 0 14px">${cards.length} Karten in diesem Semester, ${weak} davon noch wackelig (Fach 1 und 2).</p><div class="row"><button class="btn" data-learn="sem:${sem.id}" ${cards.length?'':'disabled'}>Semester lernen</button><button class="btn ghost" data-learn="semweak:${sem.id}" ${weak?'':'disabled'}>Nur wackelige</button></div></div><div>${boxChart(cards)}</div></div></div>`;
   $('curSel').onchange=e=>{S.current=e.target.value;saveS(0);render()};
 }
+function viewStart(v){
+  v.innerHTML=`<div style="max-width:620px;margin:4vh auto 0"><h1>Willkommen in deinem Studienbuch</h1><p class="muted" style="font-size:16px">Leg deinen Studiengang an. Danach fügst du in jedem Semester deine Module hinzu, jedes bekommt automatisch Lessons mit Platz für Folien, Notizen, To-dos, Links und Karteikarten.</p>
+  <form id="progForm" class="panel" style="display:grid;gap:10px;margin-top:18px">${progFields()}<button class="btn" style="justify-self:start">Studiengang anlegen</button></form></div>`;
+  bindProgForm();
+}
+function progFields(){return `<label>Name des Studiengangs<input type="text" id="pgName" placeholder="z. B. Wirtschaftsinformatik (Bachelor)" required></label>
+  <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Anzahl Semester<select id="pgN">${Array.from({length:12},(_,i)=>`<option ${i===5?'selected':''}>${i+1}</option>`).join('')}</select></label><label style="flex:1">Aktuell im<select id="pgCur">${Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}. Semester</option>`).join('')}</select></label></div>`}
+function bindProgForm(){$('progForm').onsubmit=e=>{e.preventDefault();const name=$('pgName').value.trim();if(!name)return;const n=+$('pgN').value;const p=newProgram(name,n);S.programs.push(p);S.current=p.semesters[Math.min(n,+$('pgCur').value)-1].id;document.activeElement.blur();saveS(0);go('home')}}
 function boxChart(cards){const n=[0,0,0,0,0];cards.forEach(c=>n[Math.min(5,Math.max(1,c.box||1))-1]++);const mx=Math.max(1,...n);
   return `<div class="boxes">${n.map((x,i)=>`<div class="boxCol"><div class="stack" style="height:${Math.max(6,x/mx*100)}%;background:${BOX[i]}">${x||''}</div><small>Fach ${i+1}</small></div>`).join('')}</div><p class="muted" style="font-size:12px;margin:6px 0 0">Gewusst schiebt eine Karte ein Fach weiter, nicht gewusst zurück in Fach 1.</p>`}
 
@@ -213,14 +226,24 @@ function viewSet(v){
   crumbs([{t:'Übersicht',go:'home'},{t:'Einstellungen & Sync'}]);
   v.innerHTML=`<h1 style="margin-bottom:18px">Einstellungen &amp; Sync</h1>
   <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr));align-items:start">
+   <div class="panel"><h2>Studiengänge</h2>${S.programs.map(p=>`<div style="border-bottom:1px solid var(--line);padding:10px 0;display:grid;gap:6px"><input type="text" data-pgname="${p.id}" value="${esc(p.name)}" aria-label="Name des Studiengangs">
+     <div class="row"><span class="muted" style="font-size:14px">${p.semesters.length} Semester</span><button class="btn ghost small" data-addsem="${p.id}">+ Semester</button><button class="btn ghost small" data-rmsem="${p.id}" ${p.semesters.length>1?'':'disabled'}>Letztes entfernen</button><button class="btn ghost small" data-rmprog="${p.id}">Studiengang löschen</button></div></div>`).join('')||'<p class="muted">Noch keiner angelegt.</p>'}
+     <details style="margin-top:10px" ${S.programs.length?'':'open'}><summary style="cursor:pointer;font-weight:600">+ Neuer Studiengang</summary><form id="progForm" style="display:grid;gap:8px;margin-top:8px">${progFields()}<button class="btn small" style="justify-self:start">Anlegen</button></form></details></div>
    ${syncPanel()}
    <div class="panel"><h2>Backup</h2><p class="muted">Sichere dein Studienbuch ab und zu als Datei, z. B. in OneDrive oder iCloud. Damit kannst du alles wiederherstellen, auch ohne Sync.</p>
     <div class="row"><button class="btn" id="expBtn">Backup herunterladen</button><button class="btn ghost" id="impBtn2">Backup einspielen</button></div><p class="muted" id="bkMsg" style="font-size:13px"></p></div>
-   <div class="panel"><h2>MCI4me</h2><p class="muted">Adresse, die der Knopf „MCI4me öffnen“ aufruft. Falls du dein Postfach direkt öffnen willst, trag hier die Adresse der Mail-Seite ein.</p><input type="text" inputmode="url" id="mailIn" value="${esc(S.mailUrl||'')}"></div>
+   <div class="panel"><h2>Uni-Postfach</h2><p class="muted">Trag die Webadresse deines Uni-Portals oder Postfachs ein. Dann erscheint links ein Knopf, der es direkt öffnet.</p><div style="display:grid;gap:6px"><input type="text" id="mailName" placeholder="Name auf dem Knopf, z. B. Uni-Mail" value="${esc(S.mailName||'')}"><input type="text" inputmode="url" autocapitalize="off" id="mailIn" placeholder="https://…" value="${esc(S.mailUrl||'')}"></div></div>
    <div class="panel"><h2>Als App installieren</h2><p style="margin:0 0 8px"><b>Laptop (Edge oder Chrome):</b> rechts in der Adressleiste auf das Symbol „App installieren“ klicken. Danach startet das Studienbuch wie ein Programm aus dem Startmenü.</p><p style="margin:0 0 8px"><b>iPhone/iPad:</b> in Safari auf Teilen ⇧ und „Zum Home-Bildschirm“.</p><p style="margin:0"><b>Android:</b> Chrome-Menü ⋮ und „App installieren“.</p></div>
    <div class="panel"><h2>Speicher</h2><p class="muted" id="storeInfo">Wird berechnet …</p></div>
   </div>`;
-  $('mailIn').onchange=e=>{S.mailUrl=safeUrl(e.target.value)||'https://www.mci4me.at/';saveS(0)};
+  $('mailIn').onchange=e=>{S.mailUrl=safeUrl(e.target.value);saveS(0);renderSide()};
+  $('mailName').onchange=e=>{S.mailName=e.target.value.trim();saveS(0);renderSide()};
+  bindProgForm();
+  v.querySelectorAll('[data-pgname]').forEach(i=>i.onchange=()=>{const pr=S.programs.find(x=>x.id===i.dataset.pgname);if(pr&&i.value.trim()){pr.name=i.value.trim();saveS(0)}});
+  v.querySelectorAll('[data-rmsem]').forEach(b=>{const pr=S.programs.find(x=>x.id===b.dataset.rmsem);const last=pr.semesters[pr.semesters.length-1];
+    const go2=()=>{pr.semesters.pop();if(S.current===last.id)S.current=pr.semesters[pr.semesters.length-1].id;saveS(0);render()};
+    if(last.modules.length)arm(b,`Mit ${last.modules.length} Modulen löschen?`,go2);else b.onclick=go2});
+  v.querySelectorAll('[data-rmprog]').forEach(b=>arm(b,'Wirklich alles löschen?',()=>{const pr=S.programs.find(x=>x.id===b.dataset.rmprog);pr.semesters.forEach(se=>se.modules.forEach(m=>{delete CARDS[m.id];m.lessons.forEach(l=>{delete NOTES[l.id];l.files.forEach(f=>{IDB.del('files',f.id).catch(()=>{});Sync.remove(f.id)})})}));S.programs=S.programs.filter(x=>x!==pr);if(!findSem(S.current))S.current=allSems()[0]?.s.id||'';saveS(0);saveCards();saveNote();render()}));
   bindSync();
   $('expBtn').onclick=exportBackup;$('impBtn2').onclick=()=>$('backupPick').click();
   (async()=>{try{const e=await navigator.storage.estimate();const p=await navigator.storage.persisted?.();$('storeInfo').textContent=`Belegt: ${(e.usage/1048576).toFixed(1)} MB. ${p?'Der Browser löscht die Daten nicht automatisch.':'Tipp: App installieren, dann behält der Browser die Daten sicher.'}`}catch(x){$('storeInfo').textContent='Keine Angabe möglich.'}})();
@@ -257,8 +280,8 @@ $('backupPick').onchange=async e=>{const f=e.target.files[0];e.target.value='';i
 
 /* ---------- module ---------- */
 function viewModule(v){
-  const {s,m}=findMod(route.id);if(route.k){ui.modTab='cards';route.k=false}
-  crumbs([{t:'Übersicht',go:'home'},{t:s.nr+'. Semester'},{t:m.title}]);
+  const {p,s,m}=findMod(route.id);if(route.k){ui.modTab='cards';route.k=false}
+  crumbs([{t:'Übersicht',go:'home'},{t:p.name+', '+s.nr+'. Semester'},{t:m.title}]);
   v.innerHTML=`<div class="row" style="justify-content:space-between;gap:12px"><div class="row" style="gap:14px;flex-wrap:nowrap"><span class="tab" style="background:${esc(m.color)};width:14px;height:44px"></span><h1 id="modTitle">${esc(m.title)}</h1></div>
    <div class="row"><button class="btn ghost small" id="renMod">Umbenennen</button><button class="btn ghost small" id="colMod">Farbe</button><button class="btn ghost small" id="delMod">Modul löschen</button></div></div>
    <div class="tabs"><button data-mtab="lessons" class="${ui.modTab!=='cards'?'on':''}">Lessons</button><button data-mtab="cards" class="${ui.modTab==='cards'?'on':''}">Karteikasten (${(CARDS[m.id]||[]).length})</button></div><div id="modBody"></div>`;
@@ -277,8 +300,8 @@ function viewModule(v){
 
 /* ---------- lesson ---------- */
 function viewLesson(v){
-  const {s,m,l}=findLes(route.id);const idx=m.lessons.indexOf(l);
-  crumbs([{t:'Übersicht',go:'home'},{t:s.nr+'. Semester'},{t:m.title,go:'module',id:m.id},{t:'Lesson '+(idx+1)}]);
+  const {p,s,m,l}=findLes(route.id);const idx=m.lessons.indexOf(l);
+  crumbs([{t:'Übersicht',go:'home'},{t:p.name+', '+s.nr+'. Semester'},{t:m.title,go:'module',id:m.id},{t:'Lesson '+(idx+1)}]);
   const prev=m.lessons[idx-1],next=m.lessons[idx+1];
   const cards=(CARDS[m.id]||[]).filter(c=>c.lesson===l.id);
   if(!l.files.find(f=>f.id===ui.file[l.id]))ui.file[l.id]=l.files[0]?.id;
@@ -373,7 +396,7 @@ function startLearn(spec){
   const push=(m,f)=>(CARDS[m.id]||[]).forEach(c=>{if(!f||f(c))pool.push({c,m})});
   const weak=c=>(c.box||1)<=2;
   if(k==='mod'||k==='modweak'){const r=findMod(id);if(r)push(r.m,k==='modweak'?weak:null)}
-  if(k==='sem'||k==='semweak'){const s=S.semesters.find(s=>s.id===id);s?.modules.forEach(m=>push(m,k==='semweak'?weak:null))}
+  if(k==='sem'||k==='semweak'){const s=findSem(id)?.s;s?.modules.forEach(m=>push(m,k==='semweak'?weak:null))}
   if(k==='les'){const r=findLes(id);if(r)push(r.m,c=>c.lesson===id)}
   if(k==='all')allMods().forEach(({m})=>push(m));
   if(!pool.length){status('Noch keine Karteikarten');return}
@@ -402,11 +425,12 @@ function arm(btn,label,fn){if(!btn)return;const t0=btn.textContent;btn.onclick=(
 
 /* ---------- global events ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-go],[data-mod],[data-les],[data-sem],[data-addmod],[data-mtab],[data-file],[data-deltodo],[data-dellink],[data-delcard],[data-delev],[data-day],[data-learn],#learnAll');if(!t||!S)return;
+  const t=e.target.closest('[data-go],[data-mod],[data-les],[data-sem],[data-addsem],[data-addmod],[data-mtab],[data-file],[data-deltodo],[data-dellink],[data-delcard],[data-delev],[data-day],[data-learn],#learnAll');if(!t||!S)return;
   const d=t.dataset;
   if(t.id==='learnAll')return startLearn('all:x');
   if(d.go){e.preventDefault();return go(d.go,d.id)}
-  if(d.addmod){const s=S.semesters.find(x=>x.id===d.addmod);const m=newModule('Neues Modul',allMods().length);s.modules.push(m);ui.modTab='lessons';saveS(0);go('module',m.id);setTimeout(()=>$('renMod')?.click(),50);return}
+  if(d.addsem){const pr=S.programs.find(x=>x.id===d.addsem);pr.semesters.push({id:uid(),nr:pr.semesters.length+1,modules:[]});saveS(0);return render()}
+  if(d.addmod){const s=findSem(d.addmod).s;const m=newModule('Neues Modul',allMods().length);s.modules.push(m);ui.modTab='lessons';saveS(0);go('module',m.id);setTimeout(()=>$('renMod')?.click(),50);return}
   if(d.mod){ui.modTab='lessons';ui.cardFilter='';return go('module',d.mod)}
   if(d.les){e.preventDefault();return go('lesson',d.les)}
   if(d.sem){ui['open_'+d.sem]=!ui['open_'+d.sem];return renderSide()}
@@ -433,7 +457,7 @@ async function boot(){
   route=readHash();
   try{
     S=await IDB.get('kv','struktur');NOTES=(await IDB.get('kv','notes'))||{};CARDS=(await IDB.get('kv','cards'))||{};
-    if(!S){S=newStructure();await IDB.put('kv','struktur',S)}
+    if(!S){S=newStructure();await IDB.put('kv','struktur',S)}else S=migrate(S);
     S.events||=[];status('Auf diesem Gerät gespeichert');
   }catch(e){S=S||newStructure();status('Speichern nicht möglich (privates Fenster?)',true)}
   loaded=true;render();
