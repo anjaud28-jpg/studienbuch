@@ -292,9 +292,9 @@ function viewModule(v){
   if(ui.modTab==='cards')return cardsView(b,m);
   if(ui.modTab==='info')return infoView(b,m);
   b.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${m.lessons.map((l,i)=>{const d=l.todos.filter(t=>t.done).length;
-    return `<button class="les" data-les="${l.id}"><span class="num" style="background:${esc(m.color)}">${i+1}</span><span style="display:flex;flex-direction:column;gap:4px;flex:1"><h3>${esc(l.title)}</h3>
+    return `<div class="les" role="button" tabindex="0" data-les="${l.id}"><span class="num" style="background:${esc(m.color)}">${i+1}</span><span style="display:flex;flex-direction:column;gap:4px;flex:1"><h3>${esc(l.title)}</h3>
     <span class="muted" style="font-size:13px">${l.date?esc(fmtDate(l.date))+' · ':''}${l.files.length} PDF · ${l.links.length} Links</span>
-    <span style="font-size:13px;color:${l.todos.length&&d===l.todos.length?'var(--ok)':'var(--mute)'}">${l.todos.length?`To-dos ${d}/${l.todos.length}`:'Keine To-dos'}${NOTES[l.id]?' · Notizen':''}</span></span></button>`}).join('')}
+    <span style="font-size:13px;color:${l.todos.length&&d===l.todos.length?'var(--ok)':'var(--mute)'}">${l.todos.length?`To-dos ${d}/${l.todos.length}`:'Keine To-dos'}${NOTES[l.id]?' · Notizen':''}</span></span><button class="x" data-delles="${l.id}" aria-label="Lesson löschen" title="Lesson löschen">✕</button></div>`}).join('')}
     <button class="les" id="addLes" style="border-style:dashed;justify-content:center;align-items:center;color:var(--mute)"><h3>+ Lesson</h3></button></div>`;
   $('addLes').onclick=()=>{m.lessons.push(newLesson(m.lessons.length+1));saveS(0);render()};
 }
@@ -323,7 +323,7 @@ function viewLesson(v){
   if(!l.files.find(f=>f.id===ui.file[l.id]))ui.file[l.id]=l.files[0]?.id;
   v.innerHTML=`<div class="row" style="justify-content:space-between;gap:12px;margin-bottom:16px"><div class="row" style="gap:14px;flex-wrap:nowrap;flex:1"><span class="num" style="background:${esc(m.color)};color:#fff;font-family:Outfit;font-weight:800;font-size:26px;width:46px;height:52px;border-radius:8px;display:grid;place-items:center;flex:none">${idx+1}</span>
    <input type="text" id="lesTitle" value="${esc(l.title)}" style="font-family:Outfit;font-size:24px;font-weight:700;border-color:transparent;background:none;padding:4px 6px" aria-label="Titel der Lesson"></div>
-   <div class="row"><input type="date" id="lesDate" value="${esc(l.date)}" style="width:auto" aria-label="Datum der Vorlesung" title="Datum der Vorlesung"><input type="time" id="lesTime" value="${esc(l.time||'')}" style="width:auto" aria-label="Uhrzeit"><button class="btn ghost small" data-les="${prev?.id||''}" ${prev?'':'disabled'}>‹ Vorige</button><button class="btn ghost small" data-les="${next?.id||''}" ${next?'':'disabled'}>Nächste ›</button></div></div>
+   <div class="row"><input type="date" id="lesDate" value="${esc(l.date)}" style="width:auto" aria-label="Datum der Vorlesung" title="Datum der Vorlesung"><input type="time" id="lesTime" value="${esc(l.time||'')}" style="width:auto" aria-label="Uhrzeit"><button class="btn ghost small" id="delLes">Lesson löschen</button><button class="btn ghost small" data-les="${prev?.id||''}" ${prev?'':'disabled'}>‹ Vorige</button><button class="btn ghost small" data-les="${next?.id||''}" ${next?'':'disabled'}>Nächste ›</button></div></div>
   <div class="lesson">
    <section class="pdfPane" id="pdfPane"><div class="pdfBar">${l.files.map(f=>`<button class="fileTab ${f.id===ui.file[l.id]?'on':''}" data-file="${f.id}" title="${esc(f.name)}">${esc(f.name)}</button>`).join('')}
      <span style="flex:1"></span>${l.files.length?`<button class="btn ghost small" id="zOut" aria-label="Verkleinern">−</button><button class="btn ghost small" id="zIn" aria-label="Vergrößern">+</button><button class="btn ghost small" id="openFile">Öffnen</button><button class="btn ghost small" id="delFile">Entfernen</button>`:''}<button class="btn small" id="addFile">+ PDF</button></div>
@@ -337,7 +337,6 @@ function viewLesson(v){
     <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2>Karteikarten</h2><button class="btn ghost small" data-learn="les:${l.id}" ${cards.length?'':'disabled'}>Lernen (${cards.length})</button></div>
      <form id="cardForm" style="display:grid;gap:6px"><textarea id="cq" rows="2" placeholder="Frage"></textarea><textarea id="ca" rows="2" placeholder="Antwort"></textarea><button class="btn small" style="justify-self:start">Karte speichern</button></form>
      ${cards.slice(-3).reverse().map(c=>`<p class="muted" style="font-size:13px;margin:8px 0 0">• ${esc(c.q)}</p>`).join('')}</div>
-    <button class="btn ghost small" id="delLes" style="align-self:flex-start">Lesson löschen</button>
    </aside></div>`;
   $('lesTitle').onchange=e=>{l.title=e.target.value.trim()||l.title;saveS()};
   $('lesDate').onchange=e=>{l.date=e.target.value;saveS()};
@@ -441,13 +440,15 @@ function arm(btn,label,fn){if(!btn)return;const t0=btn.textContent;btn.onclick=(
 
 /* ---------- global events ---------- */
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-go],[data-mod],[data-les],[data-sem],[data-addsem],[data-addmod],[data-mtab],[data-file],[data-deltodo],[data-dellink],[data-delcard],[data-delev],[data-day],[data-learn],#learnAll');if(!t||!S)return;
+  const t=e.target.closest('[data-delles],[data-go],[data-mod],[data-les],[data-sem],[data-addsem],[data-addmod],[data-mtab],[data-file],[data-deltodo],[data-dellink],[data-delcard],[data-delev],[data-day],[data-learn],#learnAll');if(!t||!S)return;
   const d=t.dataset;
   if(t.id==='learnAll')return startLearn('all:x');
   if(d.go){e.preventDefault();return go(d.go,d.id)}
   if(d.addsem){const pr=S.programs.find(x=>x.id===d.addsem);pr.semesters.push({id:uid(),nr:pr.semesters.length+1,modules:[]});saveS(0);return render()}
   if(d.addmod){const s=findSem(d.addmod).s;const m=newModule('Neues Modul',allMods().length);s.modules.push(m);ui.modTab='lessons';saveS(0);go('module',m.id);setTimeout(()=>$('renMod')?.click(),50);return}
   if(d.mod){ui.modTab='lessons';ui.cardFilter='';return go('module',d.mod)}
+  if(d.delles){e.stopPropagation();if(!t.dataset.armed){t.dataset.armed=1;t.textContent='Löschen?';t.style.cssText='background:var(--bad);color:#fff;font-weight:600;font-size:13px';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='✕';t.style.cssText=''}},3500);return}
+    const r=findLes(d.delles);if(r){r.l.files.forEach(f=>{IDB.del('files',f.id).catch(()=>{});Sync.remove(f.id)});delete NOTES[r.l.id];(CARDS[r.m.id]||[]).forEach(c=>{if(c.lesson===r.l.id)c.lesson=''});r.m.lessons=r.m.lessons.filter(x=>x!==r.l);saveS(0);saveNote();saveCards()}return render()}
   if(d.les){e.preventDefault();return go('lesson',d.les)}
   if(d.sem){ui['open_'+d.sem]=!ui['open_'+d.sem];return renderSide()}
   if(d.mtab){ui.modTab=d.mtab;return render()}
