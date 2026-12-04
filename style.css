@@ -157,3 +157,5 @@ label.todo{display:flex;color:inherit;font-size:inherit}
 .dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);padding:0}
 .dot.on{box-shadow:0 0 0 2px var(--ink)}
 .infoPdf .pdfPane{position:relative;top:0;height:80vh}
+.meet{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--card)}
+.meet summary{cursor:pointer}
