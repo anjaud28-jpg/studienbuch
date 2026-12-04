@@ -314,8 +314,12 @@ function infoView(b,m){
     <div>${i.goalList.map(g=>`<div class="todo ${g.done?'done':''}"><input type="checkbox" data-goal="${g.id}" ${g.done?'checked':''} aria-label="erreicht"><span>${esc(g.text)}</span><button class="x" data-delgoal="${g.id}" aria-label="Ziel löschen">✕</button></div>`).join('')||'<p class="muted" style="margin:4px 0">Noch keine Ziele eingetragen.</p>'}</div>
     <form id="goalForm" class="row" style="flex-wrap:nowrap;margin-top:8px"><input type="text" id="goalIn" placeholder="z. B. Projektpläne mit Meilensteinen erstellen"><button class="btn small">Hinzufügen</button></form></div>
     <div class="panel"><h2>Termine &amp; Raum</h2><p class="muted" style="margin:4px 0 10px;font-size:14px">Erscheinen automatisch im Uni-Kalender.</p>
-     <div class="agenda">${up.slice(0,4).map(x=>`<div class="ag"><div class="when">${parseD(x.date).getDate()}<small>${MONTHS[parseD(x.date).getMonth()].slice(0,3)}</small></div><div><b style="font-weight:600">${esc(fmtShort(x.date))}${x.time?', '+esc(x.time)+(x.end?'–'+esc(x.end):''):''}</b><br><small class="muted">${esc(x.room||'')}</small></div><button class="x" data-delslot="${x.id}" aria-label="Termin löschen">✕</button></div>`).join('')||'<p class="muted" style="margin:0">Keine kommenden Termine.</p>'}</div>
-     ${up.length>4?`<p class="muted" style="font-size:13px">+ ${up.length-4} weitere im Uni-Kalender</p>`:''}${past?`<p class="muted" style="font-size:13px;margin:6px 0 0">${past} vergangene Termine</p>`:''}
+     <div class="agenda">${(ui.allSlots?up:up.slice(0,4)).map(x=>ui.editSlot===x.id?`<form class="panel" id="slEdit" style="display:grid;gap:8px;padding:12px">
+      <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Datum<input type="date" id="seD" value="${esc(x.date)}"></label><label>Von<input type="time" id="seT" value="${esc(x.time||'')}"></label><label>Bis<input type="time" id="seE" value="${esc(x.end||'')}"></label></div>
+      <label>Raum<input type="text" id="seR" value="${esc(x.room||'')}"></label>
+      <div class="row"><button class="btn small" data-scope="one">Nur diesen speichern</button><button class="btn ghost small" type="button" id="seAll">Diesen und alle folgenden</button><button class="btn ghost small" type="button" id="seCancel">Abbrechen</button></div></form>`
+     :`<div class="ag"><div class="when">${parseD(x.date).getDate()}<small>${MONTHS[parseD(x.date).getMonth()].slice(0,3)}</small></div><div><b style="font-weight:600">${esc(fmtShort(x.date))}${x.time?', '+esc(x.time)+(x.end?'–'+esc(x.end):''):''}</b><br><small class="muted">${esc(x.room||'')}</small></div><span class="row" style="flex-wrap:nowrap;gap:2px"><button class="x" data-editslot="${x.id}" aria-label="Termin ändern" title="Ändern">✎</button><button class="x" data-delslot="${x.id}" aria-label="Termin löschen">✕</button></span></div>`).join('')||'<p class="muted" style="margin:0">Keine kommenden Termine.</p>'}</div>
+     ${up.length>4?`<button class="btn ghost small" id="slMore" style="margin-top:8px">${ui.allSlots?'Weniger anzeigen':'Alle '+up.length+' Termine anzeigen'}</button>`:''}${up.length?` <button class="btn ghost small" id="slClear" style="margin-top:8px">Alle kommenden löschen</button>`:''}${past?`<p class="muted" style="font-size:13px;margin:6px 0 0">${past} vergangene Termine</p>`:''}
      <form id="slotForm" style="display:grid;gap:8px;margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
       <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Erster Termin<input type="date" id="slD" required></label><label>Von<input type="time" id="slT"></label><label>Bis<input type="time" id="slE"></label></div>
       <div class="row" style="flex-wrap:nowrap"><label style="flex:1">Raum<input type="text" id="slR" placeholder="z. B. Raum 2.14"></label><label style="flex:1">Wiederholen<select id="slRep"><option value="0">Einmalig</option><option value="7" selected>Jede Woche</option><option value="14">Alle 2 Wochen</option></select></label></div>
@@ -333,11 +337,22 @@ function infoView(b,m){
   $('goalForm').onsubmit=e=>{e.preventDefault();const t=$('goalIn').value.trim();if(!t)return;i.goalList.push({id:uid(),text:t,done:false});document.activeElement.blur();saveS(0);render();$('goalIn').focus()};
   b.querySelectorAll('[data-goal]').forEach(x=>x.onchange=()=>{const g=i.goalList.find(g=>g.id===x.dataset.goal);if(g){g.done=x.checked;saveS();render()}});
   b.querySelectorAll('[data-delgoal]').forEach(x=>x.onclick=()=>{i.goalList=i.goalList.filter(g=>g.id!==x.dataset.delgoal);saveS(0);render()});
+  b.querySelectorAll('[data-editslot]').forEach(x=>x.onclick=()=>{ui.editSlot=x.dataset.editslot;render()});
+  if($('slMore'))$('slMore').onclick=()=>{ui.allSlots=!ui.allSlots;render()};
+  if($('slClear'))arm($('slClear'),'Wirklich alle löschen?',()=>{i.slots=i.slots.filter(x=>x.date<t0);saveS(0);render()});
+  if($('slEdit')){const orig=i.slots.find(x=>x.id===ui.editSlot);
+    const done=()=>{ui.editSlot=null;document.activeElement?.blur();saveS(0);render()};
+    const vals=()=>({date:$('seD').value||orig.date,time:$('seT').value,end:$('seE').value,room:$('seR').value.trim()});
+    $('slEdit').onsubmit=e=>{e.preventDefault();Object.assign(orig,vals());done()};
+    $('seCancel').onclick=()=>{ui.editSlot=null;render()};
+    $('seAll').onclick=()=>{const v=vals();const shift=Math.round((parseD(v.date)-parseD(orig.date))/864e5);
+      const same=x=>x===orig||(x.date>orig.date&&(orig.series?x.series===orig.series:(x.time===orig.time&&x.room===orig.room&&parseD(x.date).getDay()===parseD(orig.date).getDay())));
+      i.slots.filter(same).forEach(x=>{const d=parseD(x.date);d.setDate(d.getDate()+shift);x.date=ymd(d);x.time=v.time;x.end=v.end;x.room=v.room});done()};}
   b.querySelectorAll('[data-delslot]').forEach(x=>x.onclick=()=>{i.slots=i.slots.filter(g=>g.id!==x.dataset.delslot);saveS(0);render()});
   const rep=()=>{$('slUntilL').hidden=$('slRep').value==='0'};$('slRep').onchange=rep;rep();
   $('slotForm').onsubmit=e=>{e.preventDefault();const d=$('slD').value;if(!d)return;const step=+$('slRep').value,u=$('slU').value;
     if(step&&!u){$('slMsg').textContent='Bitte „Bis einschließlich“ angeben.';return}
-    const base={time:$('slT').value,end:$('slE').value,room:$('slR').value.trim()};let x=parseD(d),n=0;
+    const base={time:$('slT').value,end:$('slE').value,room:$('slR').value.trim(),series:uid()};let x=parseD(d),n=0;
     do{i.slots.push({id:uid(),date:ymd(x),...base});n++;x=new Date(x.getFullYear(),x.getMonth(),x.getDate()+step)}while(step&&ymd(x)<=u&&n<60);
     document.activeElement.blur();saveS(0);render();status(n+' Termine eingetragen')};
 }
@@ -559,7 +574,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=
 window.addEventListener('appinstalled',()=>{installEvt=null;renderSide()});
 
 /* ---------- Updates ---------- */
-const VERSION='9';
+const VERSION='10';
 async function checkUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
     if(j.v&&j.v!==VERSION&&!$('updBar')){const d=document.createElement('div');d.id='updBar';d.className='updBar';d.innerHTML='<span>Es gibt eine neue Version vom Studienbuch.</span><button class="btn small" id="updGo">Jetzt laden</button>';document.body.appendChild(d);
