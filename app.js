@@ -28,15 +28,15 @@ const IDB={
   clear(s){return this.run(s,'readwrite',o=>o.clear())}
 };
 
-let S=null,NOTES={},CARDS={},INK={},loaded=false,installEvt=null;
+let S=null,NOTES={},CARDS={},INK={},SNIPS={},loaded=false,installEvt=null;
 let route={v:'home'},ui={modTab:'lessons',file:{},zoom:1,cardFilter:'',importOpen:false,calMonth:null,calSel:null};
 let renderLater=false;
 
 function status(t,err){const s=$('status');s.textContent=t;s.classList.toggle('err',!!err)}
 const timers={},pending={};
-const KEYS=['struktur','notes','cards','ink'];
-const current=k=>JSON.parse(JSON.stringify(k==='struktur'?S:k==='notes'?NOTES:k==='ink'?INK:CARDS));
-function apply(k,d){if(k==='struktur'){S=migrate(d)}else if(k==='notes')NOTES=d||{};else if(k==='cards')CARDS=d||{};else if(k==='ink')INK=d||{}}
+const KEYS=['struktur','notes','cards','ink','snips'];
+const current=k=>JSON.parse(JSON.stringify(k==='struktur'?S:k==='notes'?NOTES:k==='ink'?INK:k==='snips'?SNIPS:CARDS));
+function apply(k,d){if(k==='struktur'){S=migrate(d)}else if(k==='notes')NOTES=d||{};else if(k==='cards')CARDS=d||{};else if(k==='ink')INK=d||{};else if(k==='snips')SNIPS=d||{}}
 function save(key,delay=400){
   Sync.markEdited(key);pending[key]=true;
   clearTimeout(timers[key]);status('Speichert …');
@@ -48,7 +48,7 @@ function save(key,delay=400){
     try{await Sync.push(key,data);status('Synchronisiert ✓')}catch(e){status('Offline: wird später abgeglichen')}
   },delay);
 }
-const saveS=d=>save('struktur',d),saveNote=()=>save('notes',800),saveCards=()=>save('cards',200);
+const saveS=d=>save('struktur',d),saveNote=()=>save('notes',800),saveCards=()=>save('cards',200),saveSnips=()=>save('snips',200);
 
 /* ---------- Sync über Supabase (optional) ---------- */
 const CFG=window.STUDIENBUCH_CONFIG||{};
@@ -122,16 +122,16 @@ function calItems(){
 }
 
 /* ---------- routing ---------- */
-const HASH={cal:'#kalender',set:'#einstellungen'};
+const HASH={cal:'#kalender',set:'#einstellungen',code:'#code'};
 function go(v,id){route={v,id};let h='';if(HASH[v])h=HASH[v];else if(v!=='home')h='#'+v[0]+'-'+id;try{history.replaceState(null,'',location.pathname+location.search+h)}catch(e){}closeSide();go.jumped=true;render();$('main').scrollTop=0}
-function readHash(){const h=location.hash||'';if(h==='#kalender')return{v:'cal'};if(h==='#einstellungen')return{v:'set'};const m=/^#([lmk])-([a-z0-9]+)$/.exec(h);if(!m)return{v:'home'};return{v:m[1]==='l'?'lesson':'module',id:m[2],k:m[1]==='k'}}
+function readHash(){const h=location.hash||'';if(h==='#kalender')return{v:'cal'};if(h==='#einstellungen')return{v:'set'};if(h==='#code')return{v:'code'};const m=/^#([lmk])-([a-z0-9]+)$/.exec(h);if(!m)return{v:'home'};return{v:m[1]==='l'?'lesson':'module',id:m[2],k:m[1]==='k'}}
 
 /* ---------- sidebar ---------- */
 function renderSide(){
   const side=$('side');if(!S){side.innerHTML='<div class="brand"><span class="rings"><i></i><i></i><i></i></span>Studienbuch</div>';return}
   const curM=route.v==='module'?route.id:route.v==='lesson'?findLes(route.id)?.m.id:null;
   side.innerHTML=`<div class="brand" data-go="home"><span class="rings"><i></i><i></i><i></i></span>Studienbuch</div>
-  <div class="sem"><button class="semBtn" data-go="cal"><span>📅 Uni-Kalender</span><small>${calItems().filter(x=>x.date>=today()&&x.type!=='Vorlesung').length||''}</small></button></div>`+
+  <div class="sem"><button class="semBtn" data-go="cal"><span>📅 Uni-Kalender</span><small>${calItems().filter(x=>x.date>=today()&&x.type!=='Vorlesung').length||''}</small></button><button class="semBtn ${route.v==='code'?'on':''}" data-go="code"><span>💻 Code-Sammlung</span><small>${snipCount()||''}</small></button></div>`+
   S.programs.map(p=>`<div class="progHead">${esc(p.name)}</div>`+p.semesters.map(s=>{const open=s.id===S.current||s.modules.some(m=>m.id===curM)||ui['open_'+s.id];
     return `<div class="sem"><button class="semBtn" data-sem="${s.id}"><span>${s.nr}. Semester ${s.id===S.current?'<span class="cur">aktuell</span>':''}</span><small>${s.modules.length?s.modules.length+' Module':''} ${open?'▾':'▸'}</small></button>
     ${open?`<div class="mods">${s.modules.map(m=>`<button class="modLink ${m.id===curM?'on':''}" data-mod="${m.id}"><span class="tab" style="background:${esc(m.color)}"></span>${esc(m.title)}</button>
@@ -152,6 +152,7 @@ function render(){
   if(!loaded){v.innerHTML='<p class="muted">Dein Studienbuch wird geladen …</p>';return}
   if(route.v==='cal')return viewCal(v);
   if(route.v==='set')return viewSet(v);
+  if(route.v==='code')return viewCode(v);
   if(route.v==='lesson'&&findLes(route.id))return viewLesson(v);
   if(route.v==='module'&&findMod(route.id))return viewModule(v);
   viewHome(v);
@@ -245,7 +246,7 @@ function viewSet(v){
   v.querySelectorAll('[data-rmsem]').forEach(b=>{const pr=S.programs.find(x=>x.id===b.dataset.rmsem);const last=pr.semesters[pr.semesters.length-1];
     const go2=()=>{pr.semesters.pop();if(S.current===last.id)S.current=pr.semesters[pr.semesters.length-1].id;saveS(0);render()};
     if(last.modules.length)arm(b,`Mit ${last.modules.length} Modulen löschen?`,go2);else b.onclick=go2});
-  v.querySelectorAll('[data-rmprog]').forEach(b=>arm(b,'Wirklich alles löschen?',()=>{const pr=S.programs.find(x=>x.id===b.dataset.rmprog);pr.semesters.forEach(se=>se.modules.forEach(m=>{delete CARDS[m.id];m.lessons.forEach(l=>{delete NOTES[l.id];l.files.forEach(f=>{IDB.del('files',f.id).catch(()=>{});Sync.remove(f.id)})})}));S.programs=S.programs.filter(x=>x!==pr);if(!findSem(S.current))S.current=allSems()[0]?.s.id||'';saveS(0);saveCards();saveNote();render()}));
+  v.querySelectorAll('[data-rmprog]').forEach(b=>arm(b,'Wirklich alles löschen?',()=>{const pr=S.programs.find(x=>x.id===b.dataset.rmprog);pr.semesters.forEach(se=>se.modules.forEach(m=>{delete CARDS[m.id];delete SNIPS[m.id];m.lessons.forEach(l=>{delete NOTES[l.id];l.files.forEach(f=>{IDB.del('files',f.id).catch(()=>{});Sync.remove(f.id)})})}));S.programs=S.programs.filter(x=>x!==pr);if(!findSem(S.current))S.current=allSems()[0]?.s.id||'';saveS(0);saveCards();saveNote();saveSnips();render()}));
   bindSync();
   $('updCheck').onclick=async()=>{$('updMsg').textContent='Prüft …';await checkUpdate();$('updMsg').textContent=$('updBar')?'Neue Version gefunden, siehe unten.':'Du hast die neueste Version.'};
   $('expBtn').onclick=exportBackup;$('impBtn2').onclick=()=>$('backupPick').click();
@@ -271,14 +272,14 @@ function bindSync(){
 async function exportBackup(){
   status('Backup wird erstellt …');
   const files={};for(const k of await IDB.keys('files')){const f=await IDB.get('files',k);files[k]=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f)})}
-  const blob=new Blob([JSON.stringify({app:'studienbuch',version:1,saved:new Date().toISOString(),S,NOTES,CARDS,INK,files})],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({app:'studienbuch',version:1,saved:new Date().toISOString(),S,NOTES,CARDS,INK,SNIPS,files})],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='studienbuch-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);status('Backup erstellt ✓');
 }
 $('backupPick').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const msg=$('bkMsg');
   try{const d=JSON.parse(await f.text());if(d.app!=='studienbuch'||!d.S)throw 0;
-    if(msg){msg.innerHTML='Das ersetzt alles auf diesem Gerät. <button class="btn bad small" id="impGo">Ja, einspielen</button>';$('impGo').onclick=async()=>{status('Spielt ein …');S=d.S;NOTES=d.NOTES||{};CARDS=d.CARDS||{};INK=d.INK||{};
+    if(msg){msg.innerHTML='Das ersetzt alles auf diesem Gerät. <button class="btn bad small" id="impGo">Ja, einspielen</button>';$('impGo').onclick=async()=>{status('Spielt ein …');S=d.S;NOTES=d.NOTES||{};CARDS=d.CARDS||{};INK=d.INK||{};SNIPS=d.SNIPS||{};
       await IDB.clear('files');for(const [k,u] of Object.entries(d.files||{})){await IDB.put('files',k,await (await fetch(u)).blob())}
-      allMods().forEach(({m})=>m.lessons.forEach(l=>l.files.forEach(f=>f.up=false)));save('struktur',0);save('notes',0);save('cards',0);save('ink',0);for(const k in pdfCache)delete pdfCache[k];if(Sync.user)setTimeout(()=>Sync.uploadMissing(),1500);status('Backup eingespielt ✓');go('home')}}
+      allMods().forEach(({m})=>m.lessons.forEach(l=>l.files.forEach(f=>f.up=false)));save('struktur',0);save('notes',0);save('cards',0);save('ink',0);save('snips',0);for(const k in pdfCache)delete pdfCache[k];if(Sync.user)setTimeout(()=>Sync.uploadMissing(),1500);status('Backup eingespielt ✓');go('home')}}
   }catch(x){if(msg)msg.textContent='Das ist keine gültige Studienbuch-Sicherung.'}};
 
 /* ---------- module ---------- */
@@ -287,13 +288,14 @@ function viewModule(v){
   crumbs([{t:'Übersicht',go:'home'},{t:p.name+', '+s.nr+'. Semester'},{t:m.title}]);
   v.innerHTML=`<div class="row" style="justify-content:space-between;gap:12px"><div class="row" style="gap:14px;flex-wrap:nowrap"><span class="tab" style="background:${esc(m.color)};width:14px;height:44px"></span><h1 id="modTitle">${esc(m.title)}</h1></div>
    <div class="row"><button class="btn ghost small" id="renMod">Umbenennen</button><button class="btn ghost small" id="colMod">Farbe</button><button class="btn ghost small" id="delMod">Modul löschen</button></div></div>
-   <div class="tabs"><button data-mtab="info" class="${ui.modTab==='info'?'on':''}">Info</button><button data-mtab="lessons" class="${ui.modTab==='lessons'?'on':''}">Lessons</button><button data-mtab="cards" class="${ui.modTab==='cards'?'on':''}">Karteikasten (${(CARDS[m.id]||[]).length})</button></div><div id="modBody"></div>`;
+   <div class="tabs"><button data-mtab="info" class="${ui.modTab==='info'?'on':''}">Info</button><button data-mtab="lessons" class="${ui.modTab==='lessons'?'on':''}">Lessons</button><button data-mtab="cards" class="${ui.modTab==='cards'?'on':''}">Karteikasten (${(CARDS[m.id]||[]).length})</button><button data-mtab="code" class="${ui.modTab==='code'?'on':''}">Code-Snippets (${(SNIPS[m.id]||[]).length})</button></div><div id="modBody"></div>`;
   $('renMod').onclick=()=>{const h=$('modTitle');h.outerHTML=`<input type="text" id="modTitleIn" value="${esc(m.title)}" style="font-size:22px;max-width:520px">`;const i=$('modTitleIn');i.focus();i.select();let d=false;const done=()=>{if(d)return;d=true;const t=i.value.trim();if(t){m.title=t;saveS(0)}i.blur();render()};i.onkeydown=e=>{if(e.key==='Enter')done()};i.onblur=done};
   $('colMod').onclick=()=>{m.color=COLORS[(COLORS.indexOf(m.color)+1)%COLORS.length];saveS();render()};
   arm($('delMod'),'Wirklich löschen?',()=>{s.modules=s.modules.filter(x=>x!==m);saveS(0);go('home')});
   const b=$('modBody');
   if(ui.modTab==='cards')return cardsView(b,m);
   if(ui.modTab==='info')return infoView(b,m);
+  if(ui.modTab==='code')return codeView(b,m);
   b.innerHTML=`<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${m.lessons.map((l,i)=>{const d=l.todos.filter(t=>t.done).length;
     return `<div class="les" role="button" tabindex="0" data-les="${l.id}"><span class="num" style="background:${esc(m.color)}">${i+1}</span><span style="display:flex;flex-direction:column;gap:4px;flex:1"><h3>${esc(l.title)}</h3>
     <span class="muted" style="font-size:13px">${l.date?esc(fmtDate(l.date))+' · ':''}${l.files.length} PDF · ${l.links.length} Links</span>
@@ -547,6 +549,181 @@ function cardsView(b,m){
     if(n){$('impTxt').value='';document.activeElement.blur();saveCards();render()}else $('impMsg').textContent='Keine Zeile erkannt.'};
 }
 
+/* ---------- Code-Snippets ---------- */
+const LANGS=[['javascript','JavaScript'],['jsx','React Native / JSX'],['typescript','TypeScript'],['python','Python'],['java','Java'],['csharp','C#'],['cpp','C++'],['c','C'],['kotlin','Kotlin'],['swift','Swift'],['php','PHP'],['sql','SQL'],['xml','HTML / XML'],['css','CSS'],['json','JSON'],['bash','Terminal / Bash'],['plaintext','Text']];
+const langName=k=>(LANGS.find(x=>x[0]===k)||[k,k||'Text'])[1];
+function snipCount(){let n=0;for(const k in SNIPS)if(findMod(k))n+=SNIPS[k].length;return n}
+function findSnip(id){for(const k in SNIPS){const sn=(SNIPS[k]||[]).find(x=>x.id===id);if(sn){const r=findMod(k);if(r)return{sn,m:r.m}}}return null}
+function lessonOpts(m,sel){return `<option value="">Ohne Lesson</option>`+(m?m.lessons.map((l,i)=>`<option value="${l.id}" ${l.id===sel?'selected':''}>${i+1}. ${esc(l.title)}</option>`).join(''):'')}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){const a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}a.remove();return ok}}
+// Tab im Code-Feld rückt ein, statt zum nächsten Feld zu springen
+function tabKey(e){if(e.key!=='Tab'||e.shiftKey)return;e.preventDefault();const t=e.target;t.setRangeText('  ',t.selectionStart,t.selectionEnd,'end');t.dispatchEvent(new Event('input'))}
+
+function snipForm(sn,mods,m){
+  const lang=sn?.lang||ui.snipLang||'javascript';
+  return `<form class="snipForm" data-snipform="${sn?sn.id:''}" style="display:grid;gap:8px">
+   <input type="text" data-sf="title" placeholder="Titel, z. B. Liste mit map() verdoppeln" value="${esc(sn?.title||'')}" aria-label="Titel">
+   <div class="row" style="flex-wrap:nowrap">${mods.length>1?`<select data-sf="mod" aria-label="Modul">${mods.map(x=>`<option value="${x.id}" ${x===m?'selected':''}>${esc(x.title)}</option>`).join('')}</select>`:''}
+    <select data-sf="lang" aria-label="Sprache">${LANGS.map(([k,n])=>`<option value="${k}" ${k===lang?'selected':''}>${n}</option>`).join('')}</select>
+    <select data-sf="lesson" aria-label="Lesson">${lessonOpts(m,sn?.lesson)}</select></div>
+   <textarea data-sf="code" class="codeIn" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Code hier einfügen …" aria-label="Code">${esc(sn?.code||'')}</textarea>
+   <textarea data-sf="expl" rows="4" placeholder="Erklärung in eigenen Worten: Was macht der Code, wann brauche ich ihn, worauf muss ich achten?" aria-label="Erklärung">${esc(sn?.expl||'')}</textarea>
+   <div class="row"><button class="btn small">${sn?'Speichern':'Snippet speichern'}</button>${sn?'<button class="btn ghost small" type="button" data-sfcancel="1">Abbrechen</button>':''}<span class="muted" data-sfmsg style="font-size:13px"></span></div></form>`;
+}
+function snipCard(sn,m,showMod,mods){
+  if(ui.editSnip===sn.id)return `<div class="snip">${snipForm(sn,mods,m)}</div>`;
+  const li=m.lessons.findIndex(l=>l.id===sn.lesson);const hl=sn.lang==='plaintext'?'nohighlight':'language-'+(sn.lang||'plaintext');
+  return `<article class="snip" data-lang="${esc(sn.lang)}" data-search="${esc([sn.title,sn.expl,sn.code,langName(sn.lang),m.title].join(' ').toLowerCase())}">
+   <div class="snipHead"><span class="tab" style="background:${esc(m.color)}"></span><h3>${esc(sn.title)}</h3>
+    ${showMod?`<button class="pill" data-snipmod="${m.id}" title="Zum Modul">${esc(m.title)}</button>`:''}${li>=0?`<button class="pill" data-les="${sn.lesson}" title="Zur Lesson">Lesson ${li+1}</button>`:''}
+    <span style="flex:1"></span><button class="x" data-editsnip="${sn.id}" aria-label="Snippet bearbeiten" title="Bearbeiten">✎</button><button class="x" data-delsnip="${sn.id}" aria-label="Snippet löschen" title="Löschen">✕</button></div>
+   ${sn.expl?`<p class="snipExpl">${esc(sn.expl)}</p>`:''}
+   <div class="codeBox"><div class="codeBar"><span>${esc(langName(sn.lang))}</span><button class="copyBtn" data-copysnip="${sn.id}">Kopieren</button></div><pre><code class="${hl}">${esc(sn.code)}</code></pre></div></article>`;
+}
+function snipLayout(mods,m){
+  const list=[];mods.forEach(x=>(SNIPS[x.id]||[]).forEach(sn=>list.push({sn,m:x})));
+  const langs=[...new Set(list.map(x=>x.sn.lang))];if(ui.snipL&&!langs.includes(ui.snipL))ui.snipL='';
+  const def=m||findMod(ui.snipMod)?.m||curSem()?.s.modules[0]||mods[0];
+  const starter=m&&!list.some(x=>x.sn.starter)?`<div class="panel"><h2>Startpaket JavaScript</h2><p class="muted" style="margin:6px 0 10px">${STARTER.length} kommentierte Beispiele zu den JS-Grundlagen aus EMS: Typisierung, == und ===, Objekte, Value und Reference, Klassen, First-Class-Functions und Arrow Functions. Du kannst sie danach frei ändern oder löschen.</p><button class="btn ghost small" data-snipstarter="${m.id}">Beispiele einfügen</button></div>`:'';
+  return `<div class="lesson" style="grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr)">
+   <div>${list.length?`<div class="row" style="flex-wrap:nowrap;margin-bottom:12px"><input type="text" id="snipSearch" placeholder="Suchen in Titel, Code und Erklärung …" value="${esc(ui.snipQ||'')}" aria-label="Snippets durchsuchen"><select id="snipLang" style="width:auto;flex:none" aria-label="Sprache filtern"><option value="">Alle Sprachen</option>${langs.map(k=>`<option value="${esc(k)}" ${k===ui.snipL?'selected':''}>${esc(langName(k))}</option>`).join('')}</select></div>`:''}
+    <div style="display:grid;gap:12px">${list.map(x=>snipCard(x.sn,x.m,!m,mods)).join('')}</div>
+    ${list.length?`<div class="empty" id="snipNone" hidden>Kein Snippet passt zur Suche.</div>`:`<div class="empty">Noch keine Code-Snippets${m?' in diesem Modul':''}. Leg rechts dein erstes an: Code einfügen, Sprache wählen und in eigenen Worten erklären, was er macht.</div>`}</div>
+   <div class="side2"><div class="panel"><h2 style="margin-bottom:8px">Neues Snippet</h2>${snipForm(null,mods,def)}</div>${starter}</div></div>`;
+}
+function codeView(b,m){b.innerHTML=snipLayout([m],m);bindSnips(b,[m])}
+function viewCode(v){
+  crumbs([{t:'Übersicht',go:'home'},{t:'Code-Sammlung'}]);
+  const mods=allMods().map(x=>x.m);
+  v.innerHTML=`<h1>Code-Sammlung</h1><p class="muted" style="margin:6px 0 18px">Alle Code-Snippets aus deinen Modulen an einem Ort. Im Modul findest du sie unter dem Reiter „Code-Snippets“.</p>`+(mods.length?snipLayout(mods,null):'<div class="empty">Leg zuerst einen Studiengang mit Modulen an.</div>');
+  if(mods.length)bindSnips(v,mods);
+}
+function bindSnips(root,mods){
+  if(window.hljs)root.querySelectorAll('.codeBox pre code').forEach(el=>{try{hljs.highlightElement(el)}catch(e){}});
+  root.querySelectorAll('[data-copysnip]').forEach(b=>b.onclick=async()=>{const r=findSnip(b.dataset.copysnip);if(!r)return;const ok=await copyText(r.sn.code);b.textContent=ok?'Kopiert ✓':'Ging nicht';setTimeout(()=>{if(b.isConnected)b.textContent='Kopieren'},1600)});
+  root.querySelectorAll('[data-editsnip]').forEach(b=>b.onclick=()=>{ui.editSnip=b.dataset.editsnip;render();setTimeout(()=>root.querySelector(`[data-snipform="${b.dataset.editsnip}"] [data-sf=code]`)?.focus(),0)});
+  root.querySelectorAll('[data-delsnip]').forEach(b=>arm(b,'Löschen?',()=>{for(const k in SNIPS)SNIPS[k]=SNIPS[k].filter(x=>x.id!==b.dataset.delsnip);saveSnips();render()}));
+  root.querySelectorAll('[data-snipmod]').forEach(b=>b.onclick=()=>{ui.modTab='code';go('module',b.dataset.snipmod)});
+  root.querySelectorAll('[data-snipstarter]').forEach(b=>b.onclick=()=>{const id=b.dataset.snipstarter;const arr=(SNIPS[id]||=[]);const t=Date.now();STARTER.forEach((x,i)=>arr.push({id:uid(),created:t+i,updated:t+i,lang:'javascript',lesson:'',starter:true,...x}));saveSnips();render();status(STARTER.length+' Beispiele eingefügt')});
+  root.querySelectorAll('[data-snipform]').forEach(f=>{
+    const q=k=>f.querySelector(`[data-sf="${k}"]`);const ms=q('mod');
+    if(ms)ms.onchange=()=>{q('lesson').innerHTML=lessonOpts(findMod(ms.value)?.m,'')};
+    q('code').onkeydown=tabKey;
+    const c=f.querySelector('[data-sfcancel]');if(c)c.onclick=()=>{ui.editSnip=null;render()};
+    f.onsubmit=e=>{e.preventDefault();const title=q('title').value.trim(),code=q('code').value.replace(/\s+$/,'');
+      if(!title||!code){f.querySelector('[data-sfmsg]').textContent='Titel und Code ausfüllen.';(title?q('code'):q('title')).focus();return}
+      const modId=ms?ms.value:mods[0].id;const data={title,code,lang:q('lang').value,lesson:q('lesson').value,expl:q('expl').value.trim(),updated:Date.now()};
+      ui.snipLang=data.lang;ui.snipMod=modId;const id=f.dataset.snipform;
+      if(id){const r=findSnip(id);if(r){Object.assign(r.sn,data);if(r.m.id!==modId){SNIPS[r.m.id]=SNIPS[r.m.id].filter(x=>x!==r.sn);(SNIPS[modId]||=[]).push(r.sn)}}ui.editSnip=null}
+      else (SNIPS[modId]||=[]).unshift({id:uid(),created:Date.now(),...data});
+      document.activeElement?.blur();saveSnips();render()};
+  });
+  const s=root.querySelector('#snipSearch'),lf=root.querySelector('#snipLang');
+  const filt=()=>{const t=(s?.value||'').toLowerCase().trim(),L=lf?.value||'';ui.snipQ=s?.value||'';ui.snipL=L;let n=0;
+    root.querySelectorAll('article.snip').forEach(a=>{const ok=(!t||a.dataset.search.includes(t))&&(!L||a.dataset.lang===L);a.hidden=!ok;if(ok)n++});
+    const em=root.querySelector('#snipNone');if(em)em.hidden=!!n};
+  if(s)s.oninput=filt;if(lf)lf.onchange=filt;filt();
+}
+const STARTER=[
+ {title:'Dynamische Typisierung',code:`let foo = 42;      // number
+foo = 'bar';       // jetzt string
+foo = true;        // jetzt boolean
+
+console.log(typeof foo); // "boolean"`,expl:'JavaScript ist dynamisch typisiert: Beim Anlegen einer Variable schreibt man keinen Typ hin, und dieselbe Variable kann später einen Wert eines ganz anderen Typs bekommen. Der Wert selbst hat aber trotzdem immer einen Typ, den man mit typeof abfragen kann.'},
+ {title:'Schwache Typisierung (automatische Umwandlung)',code:`"123" + 1   // "1231"  → + mit String hängt an
+"123" - 1   // 122     → - rechnet, String wird zur Zahl
+"5" * "2"   // 10
+[] + []     // ""
+[] + {}     // "[object Object]"
+true + 1    // 2`,expl:'JavaScript ist schwach typisiert: Passen die Typen nicht zusammen, wandelt die Sprache sie automatisch um (Type Coercion), statt einen Fehler zu werfen. Beim Plus-Operator gewinnt der String und es wird verkettet, bei Minus, Mal und Geteilt wird dagegen in Zahlen umgewandelt. Das führt leicht zu Fehlern, deshalb Eingaben bewusst mit Number() oder String() umwandeln.'},
+ {title:'== und === vergleichen',code:`0 == '0'           // true  (Typ wird umgewandelt)
+0 === '0'          // false (number ≠ string)
+
+null == undefined  // true
+null === undefined // false
+
+'' == 0            // true  … überraschend!
+'' === 0           // false`,expl:'Der doppelte Vergleich == wandelt beide Seiten vorher in denselben Typ um (lose Gleichheit) und liefert deshalb manchmal überraschende Ergebnisse. Der dreifache Vergleich === prüft Wert und Typ ohne Umwandlung (strikte Gleichheit). Faustregel aus der Vorlesung: immer === und !== verwenden.'},
+ {title:'Objekte, Destructuring und Spread',code:`const person = {
+  name: 'Anna',
+  alter: 22,
+  gruessen() { return 'Hallo, ich bin ' + this.name; }
+};
+
+person.alter = 23;            // Eigenschaft ändern
+person['stadt'] = 'Innsbruck'; // neue Eigenschaft
+console.log(person.gruessen());
+
+const { name, alter } = person;     // Destructuring
+const kopie = { ...person, alter: 24 }; // Spread: Kopie mit Änderung
+const liste = [1, 2, 3];
+const neu = [...liste, 4];          // [1, 2, 3, 4]`,expl:'Ein Objekt sammelt zusammengehörige Werte als Schlüssel-Wert-Paare und kann auch Funktionen (Methoden) enthalten. Mit Destructuring zieht man einzelne Eigenschaften direkt in Variablen, mit dem Spread-Operator ... kopiert man Objekte oder Arrays und kann dabei Werte ergänzen oder überschreiben. In React Native begegnet dir das ständig, zum Beispiel bei const [wert, setWert] = useState(\'\').'},
+ {title:'Value und Reference',code:`// Primitive Werte werden kopiert (by value)
+let a = 5;
+let b = a;
+b = 10;
+console.log(a); // 5  → a bleibt gleich
+
+// Objekte und Arrays werden per Referenz weitergegeben
+const o1 = { punkte: 1 };
+const o2 = o1;     // gleiche Referenz, kein neues Objekt
+o2.punkte = 99;
+console.log(o1.punkte); // 99 → beide zeigen auf dasselbe Objekt
+
+const o3 = { ...o1 };   // echte (flache) Kopie
+o3.punkte = 0;
+console.log(o1.punkte); // 99
+
+console.log({ x: 1 } === { x: 1 }); // false: zwei verschiedene Objekte`,expl:'Primitive Typen wie number, string und boolean werden beim Zuweisen kopiert, Änderungen an der Kopie betreffen das Original nicht. Objekte und Arrays dagegen liegen nur einmal im Speicher, und die Variable hält eine Referenz darauf. Wer so eine Referenz weitergibt und dann etwas ändert, ändert das Original mit. Eine Kopie bekommt man mit Spread (flach) oder structuredClone() (tief). Deshalb liefert auch der Vergleich zweier gleich aussehender Objekte false.'},
+ {title:'Klassen und Vererbung',code:`class Tier {
+  constructor(name) {
+    this.name = name;
+  }
+  vorstellen() {
+    return \`Ich bin \${this.name}\`;
+  }
+}
+
+class Hund extends Tier {
+  bellen() {
+    console.log('Wuff');
+  }
+}
+
+const bello = new Hund('Bello');
+bello.bellen();                  // "Wuff"
+console.log(bello.vorstellen()); // "Ich bin Bello"`,expl:'Mit class legt man eine Vorlage für Objekte an, der constructor wird beim Erzeugen mit new aufgerufen. Mit extends erbt eine Klasse alle Methoden einer anderen und kann eigene ergänzen. Unter der Haube arbeitet JavaScript prototypenbasiert: class ist nur eine bequemere Schreibweise für Prototypen.'},
+ {title:'Funktionen als First-Class Citizens',code:`function doppelt(n) {
+  return n * 2;
+}
+
+const f = doppelt;           // Funktion in Variable speichern
+console.log(f(4));           // 8
+
+[1, 2, 3].map(doppelt);      // [2, 4, 6] → als Argument übergeben
+
+function macheMultiplikator(faktor) {
+  return n => n * faktor;    // Funktion als Rückgabewert
+}
+const mal3 = macheMultiplikator(3);
+console.log(mal3(5));        // 15`,expl:'In JavaScript sind Funktionen ganz normale Werte: Man kann sie in Variablen speichern, anderen Funktionen als Argument übergeben (Callback, etwa bei map, filter oder einem onPress-Handler) und auch als Ergebnis zurückgeben. Funktionen, die andere Funktionen entgegennehmen oder liefern, heißen Higher-Order Functions.'},
+ {title:'Arrow Functions',code:`// klassisch
+function summe(a, b) {
+  return a + b;
+}
+
+// als Arrow Function
+const summe2 = (a, b) => a + b;   // ein Ausdruck: return entfällt
+const quadrat = x => x * x;        // ein Parameter: Klammern optional
+const hallo = () => 'Hallo!';      // kein Parameter: leere Klammern
+const mitBlock = (a, b) => {       // mehrere Zeilen: {} und return
+  const s = a + b;
+  return s * 2;
+};
+
+[1, 2, 3, 4].filter(n => n % 2 === 0); // [2, 4]`,expl:'Arrow Functions sind eine kurze Schreibweise für Funktionen. Besteht der Körper nur aus einem Ausdruck, wird dessen Ergebnis automatisch zurückgegeben. Ein wichtiger Unterschied: Arrow Functions haben kein eigenes this, sondern übernehmen es aus der Umgebung. In React Native schreibt man Komponenten und Event-Handler meist als Arrow Functions.'}
+];
+
 /* ---------- learn mode ---------- */
 let L=null;
 function startLearn(spec){
@@ -614,7 +791,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=
 window.addEventListener('appinstalled',()=>{installEvt=null;renderSide()});
 
 /* ---------- Updates ---------- */
-const VERSION='14';
+const VERSION='15';
 async function checkUpdate(){
   try{const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
     if(j.v&&j.v!==VERSION&&!$('updBar')){const d=document.createElement('div');d.id='updBar';d.className='updBar';d.innerHTML='<span>Es gibt eine neue Version vom Studienbuch.</span><button class="btn small" id="updGo">Jetzt laden</button>';document.body.appendChild(d);
@@ -628,7 +805,7 @@ setInterval(checkUpdate,10*60000);
 async function boot(){
   route=readHash();
   try{
-    S=await IDB.get('kv','struktur');NOTES=(await IDB.get('kv','notes'))||{};CARDS=(await IDB.get('kv','cards'))||{};INK=(await IDB.get('kv','ink'))||{};
+    S=await IDB.get('kv','struktur');NOTES=(await IDB.get('kv','notes'))||{};CARDS=(await IDB.get('kv','cards'))||{};INK=(await IDB.get('kv','ink'))||{};SNIPS=(await IDB.get('kv','snips'))||{};
     if(!S){S=newStructure();await IDB.put('kv','struktur',S)}else S=migrate(S);
     S.events||=[];status('Auf diesem Gerät gespeichert');
   }catch(e){S=S||newStructure();status('Speichern nicht möglich (privates Fenster?)',true)}

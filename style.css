@@ -161,3 +161,34 @@ label.todo{display:flex;color:inherit;font-size:inherit}
 .meet summary{cursor:pointer}
 .cardList{display:grid;gap:8px;max-height:420px;overflow-y:auto;padding-right:4px}
 .cardEdit textarea{font-size:15px}
+/* Code-Snippets */
+.semBtn.on{background:rgba(255,255,255,.1)}
+.snip{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 14px;display:grid;gap:8px}
+.snip[hidden]{display:none}
+.snipHead{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.snipHead h3{overflow-wrap:anywhere}
+.snipHead .tab{width:8px;height:20px}
+button.pill{border:0;cursor:pointer}
+button.pill:hover{color:var(--ink)}
+.snipExpl{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.codeBox{border-radius:10px;background:#1e1a2b;overflow:hidden}
+.codeBar{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 14px;background:#2a2440;color:#b6a9cf;font-size:12px}
+.copyBtn{background:#ffffff1c;color:#fff;border:0;border-radius:7px;padding:4px 10px;font-size:12px;min-height:28px}
+.copyBtn:hover{background:#ffffff33}
+.codeBox pre{margin:0;padding:12px 14px;overflow:auto;max-height:480px}
+.codeBox code,.codeIn{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
+.codeBox code{display:block;font-size:13.5px;line-height:1.55;color:#ece6f7;white-space:pre}
+textarea.codeIn{font-size:14px;line-height:1.5;background:light-dark(#faf8fd,#1a1622);white-space:pre;overflow-x:auto}
+.x.bad{background:var(--bad);font-size:12px;font-weight:600}
+.hljs-comment,.hljs-quote{color:#8f86a6;font-style:italic}
+.hljs-keyword,.hljs-selector-tag,.hljs-doctag{color:#c792ea}
+.hljs-string,.hljs-template-string,.hljs-addition{color:#c3e88d}
+.hljs-number,.hljs-literal,.hljs-symbol,.hljs-bullet{color:#f78c6c}
+.hljs-title,.hljs-title.function_,.hljs-section{color:#82aaff}
+.hljs-title.class_,.hljs-type,.hljs-built_in,.hljs-class .hljs-title{color:#ffcb6b}
+.hljs-attr,.hljs-attribute,.hljs-property,.hljs-selector-class,.hljs-selector-id{color:#89ddff}
+.hljs-params{color:#f2d6a2}
+.hljs-variable,.hljs-template-variable,.hljs-name,.hljs-tag,.hljs-deletion{color:#f07178}
+.hljs-meta,.hljs-regexp,.hljs-link,.hljs-operator,.hljs-subst{color:#89ddff}
+.hljs-emphasis{font-style:italic}.hljs-strong{font-weight:700}
+.tabs{overflow-x:auto;scrollbar-width:none}.tabs button{white-space:nowrap}
